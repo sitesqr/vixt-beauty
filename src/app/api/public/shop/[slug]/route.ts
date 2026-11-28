@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { handleError, ok, fail } from "@/lib/api";
+import { parseLunchSettings } from "@/lib/lunch";
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -21,6 +22,7 @@ export async function GET(_req: Request, { params }: Ctx) {
         city: true,
         state: true,
         status: true,
+        settings: true,
         workingHours: { where: { enabled: true }, orderBy: { dayOfWeek: "asc" } },
       },
     });
@@ -50,7 +52,18 @@ export async function GET(_req: Request, { params }: Ctx) {
       ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length
       : 0;
 
-    return ok({ ...company, services, professionals, reviews, ratingAvg: avg });
+    const lunch = parseLunchSettings(company.settings);
+    const { settings: _settings, ...publicCompany } = company;
+    return ok({
+      ...publicCompany,
+      lunch: lunch.enabled
+        ? { startTime: lunch.startTime, durationMin: lunch.durationMin }
+        : null,
+      services,
+      professionals,
+      reviews,
+      ratingAvg: avg,
+    });
   } catch (e) {
     return handleError(e);
   }

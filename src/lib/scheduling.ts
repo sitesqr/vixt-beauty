@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "./prisma";
 import { addMinutes, combineDateTime } from "./utils";
+import { overlapsLunch, parseLunchSettings } from "./lunch";
 
 const BLOCKING_STATUSES = ["PENDING", "CONFIRMED", "RESCHEDULE_REQUESTED"] as const;
 
@@ -35,7 +36,7 @@ export async function getAvailableSlots(
   const date = new Date(`${dateStr}T12:00:00Z`);
   const dayOfWeek = date.getUTCDay();
 
-  const [loaded, proHours, timeOffs, appointments, policy] = await Promise.all([
+  const [loaded, proHours, timeOffs, appointments, policy, company] = await Promise.all([
     loadServices(companyId, serviceId),
     prisma.professionalWorkingHour.findFirst({ where: { professionalId, dayOfWeek, enabled: true } }),
     prisma.timeOff.findMany({
@@ -56,11 +57,12 @@ export async function getAvailableSlots(
       select: { startAt: true, endAt: true, clientName: true, serviceName: true },
     }),
     prisma.cancellationPolicy.findUnique({ where: { companyId } }),
+    prisma.company.findUnique({ where: { id: companyId }, select: { settings: true } }),
   ]);
 
   if (!loaded || !proHours) return [];
 
-  const slots: { time: string; available: boolean; bookedBy?: string; serviceName?: string }[] = [];
+  const slots: { time: string; available: boolean; bookedBy?: string; serviceName?: string; reason?: string }[] = [];
   const duration = loaded.totalDuration;
   const slotStep = 30;
 
@@ -72,6 +74,7 @@ export async function getAvailableSlots(
 
   const now = Date.now();
   const minAdvanceMs = (policy?.minAdvanceHours ?? 0) * 3_600_000;
+  const lunch = parseLunchSettings(company?.settings);
 
   while (cursor + duration <= end) {
     const hh = String(Math.floor(cursor / 60)).padStart(2, "0");
@@ -83,11 +86,16 @@ export async function getAvailableSlots(
     const overlapsTimeOff = timeOffs.some((t) => start < t.endAt && finish > t.startAt);
     const conflicting = appointments.find((a) => start < a.endAt && finish > a.startAt);
     const tooSoon = start.getTime() < now + minAdvanceMs;
+    const duringLunch = overlapsLunch(lunch, start, finish, dateStr);
 
     slots.push({
       time,
-      available: !overlapsTimeOff && !conflicting && !tooSoon,
-      ...(conflicting ? { bookedBy: conflicting.clientName, serviceName: conflicting.serviceName } : {}),
+      available: !overlapsTimeOff && !conflicting && !tooSoon && !duringLunch,
+      ...(duringLunch
+        ? { reason: "Almoço" }
+        : conflicting
+          ? { bookedBy: conflicting.clientName, serviceName: conflicting.serviceName }
+          : {}),
     });
     cursor += slotStep;
   }
@@ -136,6 +144,15 @@ export async function validateSlot(
   const storeStart = combineDateTime(dateStr, `${String(csh).padStart(2, "0")}:${String(csm).padStart(2, "0")}`);
   const storeEnd = combineDateTime(dateStr, `${String(ceh).padStart(2, "0")}:${String(cem).padStart(2, "0")}`);
   if (start < storeStart || end > storeEnd) return "Horário fora do funcionamento do salão";
+
+  const company = await prisma.company.findUnique({
+    where: { id: companyId },
+    select: { settings: true },
+  });
+  const lunch = parseLunchSettings(company?.settings);
+  if (overlapsLunch(lunch, start, end, dateStr)) {
+    return "Horário indisponível durante o almoço";
+  }
 
   const conflict = await prisma.appointment.findFirst({
     where: {

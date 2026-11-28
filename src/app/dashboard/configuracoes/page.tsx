@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/dashboard/ui";
 import { SettingsForm } from "@/components/dashboard/settings-form";
+import { parseLunchSettings } from "@/lib/lunch";
 
 export const dynamic = "force-dynamic";
 
@@ -10,10 +11,11 @@ export default async function Page() {
   const session = await getSession();
   if (!session?.companyId) redirect("/login");
   const [company, subscription] = await Promise.all([
-    prisma.company.findUnique({ where: { id: session.companyId }, include: { workingHours: true, cancellationPolicy: true } }),
+    prisma.company.findUnique({ where: { id: session.companyId }, include: { workingHours: true, cancellationPolicy: true, whatsappConfig: true } }),
     prisma.subscription.findFirst({ where: { companyId: session.companyId }, include: { plan: true }, orderBy: { createdAt: "desc" } }),
   ]);
   if (!company) redirect("/login");
+  const lunch = parseLunchSettings(company.settings);
 
   return (
     <>
@@ -37,7 +39,20 @@ export default async function Page() {
           }),
           minAdvanceHours: company.cancellationPolicy?.minAdvanceHours ?? 4,
           minRescheduleHours: company.cancellationPolicy?.minRescheduleHours ?? 2,
+          lunchEnabled: lunch.enabled,
+          lunchStartTime: lunch.startTime,
+          lunchDurationMin: lunch.durationMin,
+          whatsappPhoneNumberId: company.whatsappConfig?.phoneNumberId || "",
+          whatsappDisplayPhone: company.whatsappConfig?.displayPhone || "",
+          // Tokens são exibidos como máscara; a proprietária pode substituí-los.
+          whatsappAccessToken: company.whatsappConfig?.accessToken ? "••••••••" : "",
+          whatsappVerifyToken: company.whatsappConfig?.verifyToken ? "••••••••" : "",
+          whatsappAppSecret: company.whatsappConfig?.appSecret ? "••••••••" : "",
+          whatsappGreetingMessage: company.whatsappConfig?.greetingMessage || "",
+          whatsappEnabled: company.whatsappConfig?.enabled ?? false,
+          whatsappAiEnabled: company.whatsappConfig?.aiEnabled ?? true,
         }}
+        webhookUrl={`${process.env.NEXT_PUBLIC_APP_URL || ""}/api/whatsapp/webhook`}
         planName={subscription?.plan.name || "—"}
         accountEmail={session.email}
       />

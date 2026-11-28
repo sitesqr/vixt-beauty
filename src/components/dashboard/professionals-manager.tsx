@@ -1,17 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, UserCog, X, Loader2 } from "lucide-react";
+import { Plus, Pencil, Trash2, UserCog, X, Loader2, Link2 } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 type Pro = {
   id: string; name: string; photoUrl: string | null; email: string | null; phone: string | null; bio: string | null;
   specialties: string[]; commissionRate: number; active: boolean; serviceIds: string[];
+  userId?: string | null;
 };
 
-const empty = { name: "", photoUrl: "", email: "", phone: "", bio: "", specialties: "", commissionRate: "0", active: true, serviceIds: [] as string[] };
+const empty = { name: "", photoUrl: "", email: "", phone: "", bio: "", specialties: "", commissionRate: "0", active: true, serviceIds: [] as string[], userId: "" };
 
 export function ProfessionalsManager({ initial, services }: { initial: Pro[]; services: { id: string; name: string }[] }) {
   const router = useRouter();
@@ -21,6 +22,15 @@ export function ProfessionalsManager({ initial, services }: { initial: Pro[]; se
   const [editing, setEditing] = useState<Pro | null>(null);
   const [form, setForm] = useState(empty);
   const [saving, setSaving] = useState(false);
+  const [accounts, setAccounts] = useState<{ id: string; name: string; email: string }[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    fetch("/api/professionals/accounts")
+      .then((r) => r.json())
+      .then((j) => { if (j.success) setAccounts(j.data); })
+      .catch(() => {});
+  }, [open]);
 
   function openNew() { setEditing(null); setForm(empty); setOpen(true); }
   function openEdit(p: Pro) {
@@ -28,7 +38,7 @@ export function ProfessionalsManager({ initial, services }: { initial: Pro[]; se
     setForm({
       name: p.name, photoUrl: p.photoUrl || "", email: p.email || "", phone: p.phone || "", bio: p.bio || "",
       specialties: p.specialties.join(", "), commissionRate: String(p.commissionRate),
-      active: p.active, serviceIds: p.serviceIds,
+      active: p.active, serviceIds: p.serviceIds, userId: p.userId || "",
     });
     setOpen(true);
   }
@@ -116,6 +126,16 @@ export function ProfessionalsManager({ initial, services }: { initial: Pro[]; se
               <div><label className="vixt-label">Especialidades (separadas por vírgula)</label><input className="vixt-input" value={form.specialties} onChange={(e) => setForm({ ...form, specialties: e.target.value })} placeholder="Cabelo, Coloração, Unhas" /></div>
               <div><label className="vixt-label">Bio</label><textarea className="vixt-input min-h-[70px] resize-none" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} /></div>
               <div><label className="vixt-label">Comissão (%)</label><input type="number" min={0} max={100} className="vixt-input" value={form.commissionRate} onChange={(e) => setForm({ ...form, commissionRate: e.target.value })} /></div>
+              <div>
+                <label className="vixt-label flex items-center gap-1.5"><Link2 className="h-3.5 w-3.5 text-rose-400" /> Conta do profissional no sistema</label>
+                <select className="vixt-input" value={form.userId} onChange={(e) => setForm({ ...form, userId: e.target.value })}>
+                  <option value="">Nenhuma (apenas a proprietária conclui atendimentos)</option>
+                  {accounts.map((u) => (
+                    <option key={u.id} value={u.id}>{u.name} · {u.email}</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11px] text-rose-100/45">Ao vincular, este profissional poderá finalizar seus próprios agendamentos e descontar insumos do estoque.</p>
+              </div>
               <div>
                 <label className="vixt-label">Serviços realizados</label>
                 <div className="flex flex-wrap gap-2 rounded-xl border border-white/10 p-3">

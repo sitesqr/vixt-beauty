@@ -47,6 +47,20 @@ export async function POST(req: NextRequest) {
       ? data.serviceIds
       : (await prisma.service.findMany({ where: { companyId, active: true }, select: { id: true } })).map((s) => s.id);
 
+    // Vincula a conta do profissional (role PROFESSIONAL) ao registro, para
+    // que ele possa concluir seus próprios atendimentos e baixar insumos.
+    let linkedUserId: string | null = null;
+    if (data.userId) {
+      const user = await prisma.user.findFirst({
+        where: { id: data.userId, role: "PROFESSIONAL", memberships: { some: { companyId } } },
+        select: { id: true },
+      });
+      if (!user) return fail("Usuário profissional inválido ou sem vínculo com este salão", 400);
+      const taken = await prisma.professional.findFirst({ where: { userId: user.id }, select: { id: true } });
+      if (taken) return fail("Esta conta já está vinculada a outro profissional", 409);
+      linkedUserId = user.id;
+    }
+
     const professional = await prisma.$transaction(async (tx) => {
       const pro = await tx.professional.create({
         data: {
@@ -59,6 +73,7 @@ export async function POST(req: NextRequest) {
           bio: data.bio || null,
           commissionRate: data.commissionRate,
           active: data.active,
+          userId: linkedUserId,
         },
       });
       for (const serviceId of serviceIds) {

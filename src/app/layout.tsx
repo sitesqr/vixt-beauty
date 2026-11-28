@@ -4,6 +4,7 @@ import "./globals.css";
 import { ToastProvider } from "@/components/ui/toast";
 import { PwaRegister } from "@/components/pwa-register";
 import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
+import { ThemeProvider } from "@/components/theme-provider";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
@@ -33,7 +34,6 @@ export const metadata: Metadata = {
 };
 
 export const viewport = {
-  themeColor: "#10090C",
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
@@ -41,11 +41,20 @@ export const viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={inter.variable}>
+    <html lang="pt-BR" data-theme="dark" className={inter.variable} suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("vixt-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}})()`,
+          }}
+        />
+      </head>
       <body className="font-sans antialiased">
-        <ToastProvider>{children}</ToastProvider>
-        <PwaRegister />
-        <PwaInstallPrompt />
+        <ThemeProvider>
+          <ToastProvider>{children}</ToastProvider>
+          <PwaRegister />
+          <PwaInstallPrompt />
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireCompanyContext } from "@/lib/auth";
 import { handleError, ok } from "@/lib/api";
 import { companySettingsSchema } from "@/lib/validations";
+import { encryptSecret } from "@/lib/whatsapp/crypto";
 
 export async function GET() {
   try {
@@ -12,10 +13,27 @@ export async function GET() {
       include: {
         workingHours: { orderBy: { dayOfWeek: "asc" } },
         cancellationPolicy: true,
+        whatsappConfig: true,
         subscriptions: { include: { plan: true }, orderBy: { createdAt: "desc" }, take: 1 },
       },
     });
-    return ok(company);
+    // Nunca expõe segredos, mesmo cifrados, em endpoints JSON.
+    const { whatsappConfig, ...safeCompany } = company as any;
+    return ok({
+      ...safeCompany,
+      whatsappConfig: whatsappConfig
+        ? {
+            phoneNumberId: whatsappConfig.phoneNumberId,
+            displayPhone: whatsappConfig.displayPhone,
+            greetingMessage: whatsappConfig.greetingMessage,
+            enabled: whatsappConfig.enabled,
+            aiEnabled: whatsappConfig.aiEnabled,
+            hasAccessToken: Boolean(whatsappConfig.accessToken),
+            hasVerifyToken: Boolean(whatsappConfig.verifyToken),
+            hasAppSecret: Boolean(whatsappConfig.appSecret),
+          }
+        : null,
+    });
   } catch (e) {
     return handleError(e);
   }
@@ -27,9 +45,27 @@ export async function PUT(req: NextRequest) {
     const body = companySettingsSchema.parse(await req.json());
 
     await prisma.$transaction(async (tx) => {
+      // Preserva outras chaves de Company.settings (ex.: createdFrom).
+      const current = await tx.company.findUnique({
+        where: { id: companyId },
+        select: { settings: true },
+      });
+      const currentSettings =
+        current?.settings && typeof current.settings === "object" && !Array.isArray(current.settings)
+          ? (current.settings as Record<string, unknown>)
+          : {};
+
       await tx.company.update({
         where: { id: companyId },
         data: {
+          settings: {
+            ...currentSettings,
+            lunch: {
+              enabled: body.lunchEnabled,
+              startTime: body.lunchStartTime,
+              durationMin: body.lunchDurationMin,
+            },
+          },
           name: body.name,
           description: body.description || null,
           logoUrl: body.logoUrl || null,
@@ -69,6 +105,32 @@ export async function PUT(req: NextRequest) {
           },
         });
       }
+
+      await tx.whatsAppConfig.upsert({
+        where: { companyId },
+        update: {
+          phoneNumberId: body.whatsappPhoneNumberId || null,
+          displayPhone: body.whatsappDisplayPhone || null,
+          // Tokens em branco não apagam os salvos (o form não devolve o valor mascarado).
+          ...(body.whatsappAccessToken ? { accessToken: encryptSecret(body.whatsappAccessToken) } : {}),
+          ...(body.whatsappVerifyToken ? { verifyToken: encryptSecret(body.whatsappVerifyToken) } : {}),
+          ...(body.whatsappAppSecret ? { appSecret: encryptSecret(body.whatsappAppSecret) } : {}),
+          greetingMessage: body.whatsappGreetingMessage || null,
+          enabled: body.whatsappEnabled,
+          aiEnabled: body.whatsappAiEnabled,
+        },
+        create: {
+          companyId,
+          phoneNumberId: body.whatsappPhoneNumberId || null,
+          displayPhone: body.whatsappDisplayPhone || null,
+          accessToken: encryptSecret(body.whatsappAccessToken),
+          verifyToken: encryptSecret(body.whatsappVerifyToken),
+          appSecret: encryptSecret(body.whatsappAppSecret),
+          greetingMessage: body.whatsappGreetingMessage || null,
+          enabled: body.whatsappEnabled,
+          aiEnabled: body.whatsappAiEnabled,
+        },
+      });
     });
 
     return ok({ message: "Configurações salvas" });

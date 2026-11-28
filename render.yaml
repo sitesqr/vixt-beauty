@@ -44,3 +44,11 @@ services:
         value: "5"
       - key: MIGRATION_RETRY_INTERVAL
         value: "3"
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini

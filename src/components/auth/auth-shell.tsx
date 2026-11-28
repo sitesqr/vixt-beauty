@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ShieldCheck, Users } from "lucide-react";
 import { Logo, LogoImage } from "@/components/brand/logo";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export function AuthShell({
   children,
@@ -14,7 +15,10 @@ export function AuthShell({
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
       <div className="flex flex-col px-6 py-8 sm:px-12 lg:px-16">
-        <Logo />
+        <div className="flex items-center justify-between">
+          <Logo />
+          <ThemeToggle />
+        </div>
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
           <h1 className="text-3xl font-bold tracking-tight text-white">{title}</h1>
           <p className="mt-2 text-sm text-rose-100/60">{subtitle}</p>

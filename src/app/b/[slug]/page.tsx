@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { MapPin, Phone, Star, Clock, Scissors, ArrowLeft, Globe2 } from "lucide-react";
+import { MapPin, Phone, Star, Clock, Scissors, ArrowLeft, Globe2, UtensilsCrossed } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { PublicShopClient } from "@/components/public/public-shop-client";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,14 @@ export default async function PublicShopPage({ params }: { params: Promise<{ slu
   if (!shop) notFound();
 
   const dayNames = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+  const lunch: { startTime: string; durationMin: number } | null = shop.lunch ?? null;
+  const lunchLabel = lunch
+    ? (() => {
+        const [h, m] = lunch.startTime.split(":").map(Number);
+        const total = h * 60 + m + lunch.durationMin;
+        return `${lunch.startTime} às ${String(Math.floor(total / 60) % 24).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+      })()
+    : null;
 
   return (
     <div className="min-h-screen bg-ink-950">
@@ -34,7 +43,10 @@ export default async function PublicShopPage({ params }: { params: Promise<{ slu
           <Link href="/" className="flex items-center gap-2 text-sm text-rose-100/60 hover:text-white">
             <ArrowLeft className="h-4 w-4" /> <Logo href="" />
           </Link>
-          <Link href="/cadastro-cliente" className="vixt-btn-primary !py-2 text-xs">Criar conta grátis</Link>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Link href="/cadastro-cliente" className="vixt-btn-primary !py-2 text-xs">Criar conta grátis</Link>
+          </div>
         </div>
       </header>
 
@@ -144,6 +156,12 @@ export default async function PublicShopPage({ params }: { params: Promise<{ slu
           </div>
 
           <aside className="space-y-5">
+            {lunchLabel && (
+              <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.06] px-5 py-4">
+                <p className="flex items-center gap-2 text-sm font-semibold text-amber-300"><UtensilsCrossed className="h-4 w-4" /> Horário de almoço</p>
+                <p className="mt-1 text-xs text-rose-100/60">Não recebemos agendamentos das {lunchLabel}. Durante esse período os horários ficam bloqueados.</p>
+              </div>
+            )}
             <div className="vixt-card p-5">
               <h3 className="mb-4 flex items-center gap-2 font-semibold text-white"><Clock className="h-4 w-4 text-rose-400" /> Horário de funcionamento</h3>
               <div className="space-y-2.5">

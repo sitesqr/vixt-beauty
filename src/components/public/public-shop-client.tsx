@@ -23,7 +23,7 @@ export function PublicShopClient({
   const [proId, setProId] = useState("");
   const [date, setDate] = useState(toISO(new Date()));
   const [week, setWeek] = useState(0);
-  const [slots, setSlots] = useState<{ time: string; available: boolean }[]>([]);
+  const [slots, setSlots] = useState<{ time: string; available: boolean; reason?: string }[]>([]);
   const [loading, setLoading] = useState(false);
   const [time, setTime] = useState<string | null>(null);
   const [guest, setGuest] = useState({ name: "", email: "", phone: "" });
@@ -61,7 +61,10 @@ export function PublicShopClient({
       const r = await fetch("/api/appointments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ companyId, serviceIds: selectedServiceIds, professionalId: proId, date, time, ...guest }) });
+        body: JSON.stringify({
+          companyId, serviceIds: selectedServiceIds, professionalId: proId, date, time,
+          guestName: guest.name, guestEmail: guest.email, guestPhone: guest.phone,
+        }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error?.message || "Erro ao agendar");
       setDone(true);
@@ -150,7 +153,7 @@ export function PublicShopClient({
               ) : (
                 <div className="grid grid-cols-4 gap-1.5">
                   {slots.map((s) => (
-                    <button key={s.time} disabled={!s.available} onClick={() => setTime(s.time)} className={cn("rounded-lg border py-2 text-xs font-medium", !s.available ? "border-transparent bg-white/[0.02] text-slate-700 line-through" : s.time === time ? "border-rose-500 bg-rose-500 text-white" : "border-white/10 text-slate-200 hover:border-rose-500/50")}>{s.time}</button>
+                    <button key={s.time} disabled={!s.available} onClick={() => setTime(s.time)} title={s.reason} className={cn("rounded-lg border py-2 text-xs font-medium", !s.available ? "border-transparent bg-white/[0.02] text-slate-700 line-through" : s.time === time ? "border-rose-500 bg-rose-500 text-white" : "border-white/10 text-slate-200 hover:border-rose-500/50")}>{s.time}{s.reason ? <span className="mt-0.5 block text-[8px] font-normal not-italic leading-none text-slate-500">{s.reason}</span> : null}</button>
                   ))}
                   {slots.length === 0 && <p className="col-span-4 py-4 text-center text-xs text-rose-100/45">Sem horários nesta data</p>}
                 </div>

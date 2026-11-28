@@ -2,8 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+:root,
+[data-theme="dark"] {
   color-scheme: dark;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
 }
 
 * {
@@ -18,10 +23,105 @@ body {
 }
 
 body {
-  background: #10090c;
-  color: #fbeef1;
+  background: var(--app-bg);
+  color: var(--app-fg);
   -webkit-font-smoothing: antialiased;
 }
+
+/* ------------------------------------------------------------------ */
+/* Tema claro                                                          */
+/* O app foi construído com um palette fixo em tons escuros. Mantemos   */
+/* essas classes em todo o código e apenas remapeamos as cores quando   */
+/* o atributo data-theme="light" está presente no <html>.              */
+/* O dark permanece intacto (valores padrão do Tailwind).              */
+/* ------------------------------------------------------------------ */
+[data-theme="light"] {
+  --app-bg: #faf6f7;
+  --app-fg: #2a1119;
+
+  --surface-950: #faf6f7;
+  --surface-900: #ffffff;
+  --surface-850: #ffffff;
+  --surface-800: #f6eef1;
+  --surface-700: #eddee4;
+  --surface-600: #dfc8d1;
+
+  --line: rgba(42, 17, 25, 0.09);
+  --line-strong: rgba(42, 17, 25, 0.14);
+  --overlay: rgba(42, 17, 25, 0.45);
+  --fill: rgba(42, 17, 25, 0.04);
+  --fill-strong: rgba(42, 17, 25, 0.07);
+
+  --fg: #2a1119;
+  --fg-muted: #6b4a57;
+  --fg-subtle: #8a6b77;
+  --fg-faint: #ad949d;
+
+  /* Scrollbar */
+  --scroll-thumb: #d8c3ca;
+  --scroll-thumb-hover: #b99aa6;
+}
+
+:root,
+[data-theme="dark"] {
+  --app-bg: #10090c;
+  --app-fg: #fbeef1;
+
+  --scroll-thumb: #5a3e46;
+  --scroll-thumb-hover: #7a5560;
+}
+
+[data-theme="light"] body {
+  background: var(--app-bg);
+  color: var(--app-fg);
+}
+
+/* Superfícies */
+[data-theme="light"] .bg-ink-950 { background-color: var(--surface-950) !important; }
+[data-theme="light"] .bg-ink-900 { background-color: var(--surface-900) !important; }
+[data-theme="light"] .bg-ink-850 { background-color: var(--surface-850) !important; }
+[data-theme="light"] .bg-ink-800 { background-color: var(--surface-800) !important; }
+
+/* Branco translúcido usado como preenchimento/borda sobre fundo escuro */
+[data-theme="light"] .bg-white { background-color: var(--surface-900) !important; }
+[data-theme="light"] .bg-white\/\[0\.01\] { background-color: var(--fill) !important; }
+[data-theme="light"] .bg-white\/\[0\.02\] { background-color: var(--fill) !important; }
+[data-theme="light"] .bg-white\/\[0\.03\] { background-color: var(--fill) !important; }
+[data-theme="light"] .bg-white\/\[0\.04\] { background-color: var(--fill) !important; }
+[data-theme="light"] .bg-white\/\[0\.06\] { background-color: var(--fill-strong) !important; }
+[data-theme="light"] .bg-white\/\[0\.07\] { background-color: var(--fill-strong) !important; }
+[data-theme="light"] .bg-black { background-color: var(--overlay) !important; }
+[data-theme="light"] .bg-black\/70 { background-color: var(--overlay) !important; }
+
+/* Textos */
+[data-theme="light"] .text-white { color: var(--fg) !important; }
+[data-theme="light"] .text-slate-200 { color: var(--fg) !important; }
+[data-theme="light"] .text-slate-300 { color: var(--fg-muted) !important; }
+[data-theme="light"] .text-slate-400 { color: var(--fg-muted) !important; }
+[data-theme="light"] .text-slate-500 { color: var(--fg-subtle) !important; }
+[data-theme="light"] .text-slate-600 { color: var(--fg-faint) !important; }
+[data-theme="light"] .text-rose-50 { color: var(--fg) !important; }
+[data-theme="light"] .text-rose-100 { color: var(--fg) !important; }
+[data-theme="light"] .text-rose-200 { color: var(--fg-muted) !important; }
+[data-theme="light"] .text-rose-300 { color: var(--fg-muted) !important; }
+[data-theme="light"] .text-rose-400 { color: var(--fg-subtle) !important; }
+
+/* Bordas e anéis */
+[data-theme="light"] .border-white { border-color: var(--line-strong) !important; }
+[data-theme="light"] .border-white\/\[0\.03\] { border-color: var(--line) !important; }
+[data-theme="light"] .border-white\/\[0\.04\] { border-color: var(--line) !important; }
+[data-theme="light"] .border-white\/\[0\.05\] { border-color: var(--line) !important; }
+[data-theme="light"] .border-white\/\[0\.06\] { border-color: var(--line) !important; }
+[data-theme="light"] .border-white\/\[0\.07\] { border-color: var(--line) !important; }
+[data-theme="light"] .border-white\/\[0\.08\] { border-color: var(--line-strong) !important; }
+[data-theme="light"] .border-white\/10 { border-color: var(--line-strong) !important; }
+[data-theme="light"] .border-slate-600 { border-color: var(--line-strong) !important; }
+[data-theme="light"] .ring-slate-500 { --tw-ring-color: var(--line-strong); }
+
+/* Gradientes que usam as superfícies escuras */
+[data-theme="light"] .from-ink-900 { --tw-gradient-from: var(--surface-800); --tw-gradient-from-position: 0%; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to, rgba(255,255,255,0)); }
+[data-theme="light"] .via-ink-900 { --tw-gradient-via: var(--surface-800); --tw-gradient-via-position: 50%; }
+[data-theme="light"] .to-ink-900 { --tw-gradient-to: var(--surface-800); --tw-gradient-to-position: 100%; }
 
 @layer components {
   .vixt-card {
@@ -57,6 +157,36 @@ body {
   .vixt-divider {
     @apply h-px w-full bg-gradient-to-r from-transparent via-champagne-500/40 to-transparent;
   }
+
+  /* Ajustes de componentes no tema claro */
+  [data-theme="light"] .vixt-card {
+    border-color: var(--line) !important;
+    background-color: var(--surface-900) !important;
+    box-shadow: 0 1px 2px rgba(42, 17, 25, 0.04), 0 8px 24px -12px rgba(42, 17, 25, 0.12);
+  }
+  [data-theme="light"] .vixt-input {
+    border-color: var(--line-strong) !important;
+    background-color: var(--surface-950) !important;
+    color: var(--fg) !important;
+  }
+  [data-theme="light"] .vixt-input::placeholder {
+    color: var(--fg-faint) !important;
+  }
+  [data-theme="light"] .vixt-label {
+    color: var(--fg-muted) !important;
+  }
+  [data-theme="light"] .vixt-btn-ghost {
+    border-color: var(--line-strong) !important;
+    background-color: var(--surface-950) !important;
+    color: var(--fg-muted) !important;
+  }
+  [data-theme="light"] .vixt-btn-primary,
+  [data-theme="light"] .vixt-btn-champagne {
+    color: #ffffff !important;
+  }
+  [data-theme="light"] .vixt-btn-danger {
+    color: #dc2626 !important;
+  }
 }
 
 /* Scrollbar */
@@ -68,11 +198,11 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #5a3e46;
+  background: var(--scroll-thumb);
   border-radius: 10px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #7a5560;
+  background: var(--scroll-thumb-hover);
 }
 
 ::selection {

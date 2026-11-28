@@ -25,6 +25,7 @@ export default async function Page() {
           id: p.id, name: p.name, photoUrl: p.photoUrl, email: p.email, phone: p.phone, bio: p.bio,
           specialties: p.specialties, commissionRate: p.commissionRate, active: p.active,
           serviceIds: p.services.map((s) => s.serviceId),
+          userId: p.userId,
         }))}
         services={services.map((s) => ({ id: s.id, name: s.name }))}
       />

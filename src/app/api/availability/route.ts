@@ -47,7 +47,8 @@ export async function GET(req: NextRequest) {
         if (linked) return ok(slots);
       }
     }
-    return ok(slots.map(({ time, available }) => ({ time, available })));
+    // "reason" (ex.: Almoço) é público; bookedBy/serviceName exigem autenticação acima.
+    return ok(slots.map(({ time, available, reason }) => ({ time, available, ...(reason ? { reason } : {}) })));
   } catch (e) {
     return handleError(e);
   }

@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { useToast } from "@/components/ui/toast";
 
 type NavItem = { label: string; href: string; icon: React.ElementType };
@@ -174,6 +175,7 @@ export function AppShell({
         <header className="sticky top-0 z-30 flex h-[72px] items-center gap-4 border-b border-white/[0.06] bg-ink-950/85 px-5 backdrop-blur-xl sm:px-8">
           <button className="text-rose-100 lg:hidden" onClick={() => setOpen(true)}><Menu className="h-6 w-6" /></button>
           <div className="flex-1" />
+          <ThemeToggle />
           {variant !== "client" && (
             <Link href={variant === "admin" ? "/admin/configuracoes" : "/dashboard/notificacoes"} className="relative grid h-10 w-10 place-items-center rounded-xl border border-white/[0.07] text-rose-100/60 hover:text-white">
               <Bell className="h-[18px] w-[18px]" />

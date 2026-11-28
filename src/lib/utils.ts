@@ -13,13 +13,15 @@ export function formatCurrency(cents: number) {
 }
 
 export function formatDate(date: Date | string, opts?: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat("pt-BR", opts ?? { day: "2-digit", month: "short", year: "numeric" }).format(
-    new Date(date)
-  );
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    ...(opts ?? { day: "2-digit", month: "short", year: "numeric" }),
+  }).format(new Date(date));
 }
 
 export function formatDateTime(date: Date | string) {
   return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
     day: "2-digit",
     month: "short",
     hour: "2-digit",

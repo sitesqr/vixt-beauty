@@ -32,7 +32,7 @@ export function BookingWidget({
   const [professionalId, setProfessionalId] = useState(professionals[0]?.id || "");
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDate, setSelectedDate] = useState(toISO(new Date()));
-  const [slots, setSlots] = useState<{ time: string; available: boolean; bookedBy?: string; serviceName?: string }[]>([]);
+  const [slots, setSlots] = useState<{ time: string; available: boolean; bookedBy?: string; serviceName?: string; reason?: string }[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -219,7 +219,7 @@ export function BookingWidget({
                   key={s.time}
                   disabled={!s.available}
                   onClick={() => setSelectedTime(s.time)}
-                  title={s.bookedBy ? `Agendado: ${s.bookedBy}${s.serviceName ? ` · ${s.serviceName}` : ""}` : undefined}
+                  title={s.reason ? s.reason : s.bookedBy ? `Agendado: ${s.bookedBy}${s.serviceName ? ` · ${s.serviceName}` : ""}` : undefined}
                   className={cn(
                     "flex flex-col items-center gap-0.5 rounded-lg border px-1 py-2.5 text-sm font-medium transition",
                     !s.available
@@ -230,11 +230,13 @@ export function BookingWidget({
                   )}
                 >
                   <span className={!s.available ? "line-through" : undefined}>{s.time}</span>
-                  {s.bookedBy && (
+                  {s.reason ? (
+                    <span className="w-full truncate text-[9px] font-normal leading-tight text-slate-500">{s.reason}</span>
+                  ) : s.bookedBy ? (
                     <span className="w-full truncate text-[9px] font-normal leading-tight text-amber-400/80" title={s.bookedBy}>
                       {s.bookedBy.split(" ")[0]}
                     </span>
-                  )}
+                  ) : null}
                 </button>
               ))}
             </div>

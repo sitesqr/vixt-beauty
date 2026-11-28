@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { validateSlot } from "@/lib/scheduling";
+import { getAppointmentAccess } from "@/lib/appointment-access";
 import { creditWallet } from "@/lib/wallet";
 import { handleError, ok, fail } from "@/lib/api";
 import { combineDateTime, addMinutes } from "@/lib/utils";
@@ -26,14 +27,12 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     const appt = await prisma.appointment.findUnique({ where: { id } });
     if (!appt) return fail("Agendamento não encontrado", 404);
 
-    const isOwner = session.role === "OWNER" && session.companyId === appt.companyId;
-    const isSuperAdmin = session.role === "SUPER_ADMIN";
-    const isClient = session.role === "CLIENT" && session.userId === appt.clientId;
-    if (!isOwner && !isSuperAdmin && !isClient) return fail("Acesso negado", 403);
+    const access = await getAppointmentAccess(session, appt);
+    if (!access.canManage && !access.isClient) return fail("Acesso negado", 403);
 
     // Reschedule by client = request only; by owner = actual change
     if (body.action === "REQUEST_RESCHEDULE") {
-      if (!isClient) return fail("Ação permitida apenas ao cliente", 403);
+      if (!access.isClient) return fail("Ação permitida apenas ao cliente", 403);
       if (appt.startAt.getTime() < Date.now()) return fail("Não é possível remarcar um atendimento passado", 400);
       const updated = await prisma.appointment.update({
         where: { id },
@@ -53,7 +52,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     }
 
     if (body.action === "RESCHEDULE") {
-      if (!isOwner && !isSuperAdmin) return fail("Acesso negado", 403);
+      if (!access.isManager) return fail("Acesso negado", 403);
       if (!body.date || !body.time) return fail("Informe a nova data e horário", 400);
       const items = await prisma.appointmentService.findMany({ where: { appointmentId: id } });
       const serviceIds = items.length ? items.map((i) => i.serviceId).filter((x): x is string => Boolean(x)) : [appt.serviceId];
@@ -87,7 +86,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     }
 
     if (body.action === "CANCEL") {
-      if (!isOwner && !isSuperAdmin && !isClient) return fail("Acesso negado", 403);
+      if (!access.canManage && !access.isClient) return fail("Acesso negado", 403);
       if (appt.status === "COMPLETED") return fail("Não é possível cancelar um atendimento concluído", 400);
       const updated = await prisma.appointment.update({
         where: { id },
@@ -95,7 +94,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       });
       await prisma.notification.create({
         data: {
-          userId: isClient ? (await prisma.company.findUnique({ where: { id: appt.companyId }, select: { ownerId: true } }))!.ownerId : appt.clientId,
+          userId: access.isClient ? (await prisma.company.findUnique({ where: { id: appt.companyId }, select: { ownerId: true } }))!.ownerId : appt.clientId,
           companyId: appt.companyId,
           appointmentId: id,
           type: "APPOINTMENT_CANCELLED",
@@ -106,7 +105,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       return ok(updated);
     }
 
-    if (!isOwner && !isSuperAdmin) return fail("Acesso negado", 403);
+    if (!access.canManage) return fail("Acesso negado", 403);
 
     if (body.action === "CONFIRM") {
       const updated = await prisma.appointment.update({ where: { id }, data: { status: "CONFIRMED" } });

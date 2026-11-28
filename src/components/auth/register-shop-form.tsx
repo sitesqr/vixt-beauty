@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Check, Loader2, ArrowLeft, ArrowRight, Building2, User } from "lucide-react";
+import { AlertCircle, Check, Loader2, ArrowLeft, ArrowRight, Building2, User } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { slugify } from "@/lib/utils";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -27,6 +27,24 @@ const initial: Form = {
   companyName: "", slug: "", whatsapp: "", address: "", city: "São Paulo", state: "SP", planId: "",
 };
 
+/** Nomes amigáveis para os campos retornados pela validação do servidor. */
+const FIELD_LABELS: Record<string, string> = {
+  name: "Nome completo",
+  email: "E-mail",
+  phone: "Telefone",
+  password: "Senha",
+  confirmPassword: "Confirmar senha",
+  companyName: "Nome do salão",
+  slug: "Identificador público",
+  whatsapp: "WhatsApp",
+  address: "Endereço do salão",
+  city: "Cidade",
+  state: "UF",
+  planId: "Plano",
+};
+
+type FieldErrors = Record<string, string>;
+
 export function RegisterShopForm() {
   const router = useRouter();
   const { toast } = useToast();
@@ -34,6 +52,7 @@ export function RegisterShopForm() {
   const [loading, setLoading] = useState(false);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [form, setForm] = useState<Form>(initial);
+  const [errors, setErrors] = useState<FieldErrors>({});
 
   useEffect(() => {
     fetch("/api/plans")
@@ -46,10 +65,27 @@ export function RegisterShopForm() {
       });
   }, []);
 
-  const set = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  /** Classe de destaque para campos com erro vindo do servidor. */
+  const fieldClass = (k: keyof Form) => `vixt-input ${errors[k] ? "!border-red-500/60 ring-1 ring-red-500/30" : ""}`;
+
+  /** Mensagem de erro inline abaixo do campo. */
+  const fieldError = (k: keyof Form) =>
+    errors[k] ? <p className="mt-1 text-[11px] text-red-400">{errors[k]}</p> : null;
+
+  const set = (k: keyof Form, v: string) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    // Remove o erro do campo assim que o usuário corrige o valor.
+    setErrors((e) => {
+      if (!e[k]) return e;
+      const next = { ...e };
+      delete next[k];
+      return next;
+    });
+  };
 
   async function submit() {
     setLoading(true);
+    setErrors({});
     try {
       const res = await fetch("/api/auth/register-shop", {
         method: "POST",
@@ -57,7 +93,18 @@ export function RegisterShopForm() {
         body: JSON.stringify(form),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Erro no cadastro");
+      if (!res.ok) {
+        const details = json.error?.details;
+        if (details && typeof details === "object" && !Array.isArray(details)) {
+          setErrors(details as FieldErrors);
+          const firstField = Object.keys(details)[0];
+          const label = FIELD_LABELS[firstField] || firstField;
+          toast(`${label}: ${(details as FieldErrors)[firstField]}`, "error");
+        } else {
+          toast(json.error?.message || "Erro no cadastro", "error");
+        }
+        return;
+      }
       toast(`Salão criada! ${json.data.trialDays} dias grátis.`);
       router.push(json.data.redirect);
       router.refresh();
@@ -99,24 +146,29 @@ export function RegisterShopForm() {
           </div>
           <div>
             <label className="vixt-label">Nome completo</label>
-            <input required className="vixt-input" placeholder="Seu nome completo" value={form.name} onChange={(e) => set("name", e.target.value)} />
+            <input required className={fieldClass("name")} placeholder="Seu nome completo" value={form.name} onChange={(e) => set("name", e.target.value)} />
+            {fieldError("name")}
           </div>
           <div>
             <label className="vixt-label">E-mail</label>
-            <input required type="email" className="vixt-input" placeholder="voce@email.com" value={form.email} onChange={(e) => set("email", e.target.value)} />
+            <input required type="email" className={fieldClass("email")} placeholder="voce@email.com" value={form.email} onChange={(e) => set("email", e.target.value)} />
+            {fieldError("email")}
           </div>
           <div>
             <label className="vixt-label">Telefone</label>
-            <input required className="vixt-input" placeholder="(11) 99999-9999" value={form.phone} onChange={(e) => set("phone", e.target.value)} />
+            <input required className={fieldClass("phone")} placeholder="(11) 99999-9999" value={form.phone} onChange={(e) => set("phone", e.target.value)} />
+            {fieldError("phone")}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="vixt-label">Senha</label>
-              <PasswordInput required minLength={8} placeholder="Mín. 8 caracteres" value={form.password} onChange={(e) => set("password", e.target.value)} />
+              <PasswordInput required minLength={8} className={fieldClass("password")} placeholder="Mín. 8 caracteres" value={form.password} onChange={(e) => set("password", e.target.value)} />
+              {fieldError("password")}
             </div>
             <div>
               <label className="vixt-label">Confirmar senha</label>
-              <PasswordInput required minLength={8} placeholder="Repita a senha" value={form.confirmPassword} onChange={(e) => set("confirmPassword", e.target.value)} />
+              <PasswordInput required minLength={8} className={fieldClass("confirmPassword")} placeholder="Repita a senha" value={form.confirmPassword} onChange={(e) => set("confirmPassword", e.target.value)} />
+              {fieldError("confirmPassword")}
             </div>
           </div>
           <button onClick={() => setStep(2)} className="vixt-btn-primary w-full" disabled={!form.name || !form.email || !form.phone || !form.password || form.password !== form.confirmPassword}>
@@ -133,37 +185,43 @@ export function RegisterShopForm() {
           </div>
           <div>
             <label className="vixt-label">Nome comercial</label>
-            <input required className="vixt-input" placeholder="Ex.: Belle Essence Salão" value={form.companyName} onChange={(e) => {
+            <input required className={fieldClass("companyName")} placeholder="Ex.: Belle Essence Salão" value={form.companyName} onChange={(e) => {
               set("companyName", e.target.value);
               if (!form.slug) set("slug", slugify(e.target.value));
             }} />
+            {fieldError("companyName")}
           </div>
           <div>
             <label className="vixt-label">Identificador público (seu endereço no site)</label>
-            <div className="flex items-center rounded-xl border border-white/10 bg-ink-900 pl-3 focus-within:border-rose-500">
+            <div className={`flex items-center rounded-xl border bg-ink-900 pl-3 focus-within:border-rose-500 ${errors.slug ? "border-red-500/60 ring-1 ring-red-500/30" : "border-white/10"}`}>
               <span className="text-sm text-rose-100/45">/b/</span>
               <input required className="w-full bg-transparent px-1 py-3 text-sm text-white outline-none" placeholder="belle-essence" value={form.slug} onChange={(e) => set("slug", slugify(e.target.value))} />
             </div>
+            {fieldError("slug")}
             <p className="mt-1 text-[11px] text-rose-100/45">Sua página: vixtbeauty.com/b/{form.slug || "seu-identificador"}</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="vixt-label">WhatsApp</label>
-              <input className="vixt-input" placeholder="(11) 98888-7777" value={form.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} />
+              <input className={fieldClass("whatsapp")} placeholder="(11) 98888-7777" value={form.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} />
+              {fieldError("whatsapp")}
             </div>
             <div>
               <label className="vixt-label">Endereço</label>
-              <input required className="vixt-input" placeholder="Rua, número" value={form.address} onChange={(e) => set("address", e.target.value)} />
+              <input required className={fieldClass("address")} placeholder="Rua, número" value={form.address} onChange={(e) => set("address", e.target.value)} />
+              {fieldError("address")}
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="vixt-label">Cidade</label>
-              <input required className="vixt-input" value={form.city} onChange={(e) => set("city", e.target.value)} />
+              <input required className={fieldClass("city")} value={form.city} onChange={(e) => set("city", e.target.value)} />
+              {fieldError("city")}
             </div>
             <div>
               <label className="vixt-label">UF</label>
-              <input required maxLength={2} className="vixt-input" value={form.state} onChange={(e) => set("state", e.target.value.toUpperCase())} />
+              <input required maxLength={2} className={fieldClass("state")} value={form.state} onChange={(e) => set("state", e.target.value.toUpperCase())} />
+              {fieldError("state")}
             </div>
           </div>
           <div className="flex gap-3">
@@ -177,6 +235,31 @@ export function RegisterShopForm() {
 
       {step === 3 && (
         <div className="animate-fade-in space-y-4">
+          {Object.keys(errors).length > 0 && (
+            <div className="rounded-xl border border-red-500/30 bg-red-500/[0.08] p-4">
+              <p className="flex items-center gap-2 text-sm font-semibold text-red-300">
+                <AlertCircle className="h-4 w-4" /> Revise os dados abaixo
+              </p>
+              <ul className="mt-2 space-y-1 text-xs text-red-200/90">
+                {Object.entries(errors).map(([field, message]) => (
+                  <li key={field} className="flex gap-2">
+                    <span>•</span>
+                    <span><strong>{FIELD_LABELS[field] || field}:</strong> {message}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {[...new Set(Object.keys(errors).map((f) => (
+                  ["name", "email", "phone", "password", "confirmPassword"].includes(f) ? 1 :
+                  ["companyName", "slug", "whatsapp", "address", "city", "state"].includes(f) ? 2 : 3
+                )))].map((target) => (
+                  <button key={target} onClick={() => setStep(target)} className="rounded-lg border border-red-400/30 px-2.5 py-1 text-[11px] font-medium text-red-200 hover:bg-red-500/10">
+                    Ir para etapa {target}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <p className="text-sm text-rose-100">Escolha o plano para sua salão</p>
           <div className="space-y-3">
             {plans.map((p) => {

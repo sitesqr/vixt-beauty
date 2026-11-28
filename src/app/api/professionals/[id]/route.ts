@@ -19,6 +19,22 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
       if (validCount !== data.serviceIds.length) return fail("Serviço inválido", 400);
     }
 
+    // Vincula (ou remove) a conta do profissional responsável pelo atendimento.
+    let linkedUserId: string | null = null;
+    if (data.userId) {
+      const user = await prisma.user.findFirst({
+        where: { id: data.userId, role: "PROFESSIONAL", memberships: { some: { companyId } } },
+        select: { id: true },
+      });
+      if (!user) return fail("Usuário profissional inválido ou sem vínculo com este salão", 400);
+      const taken = await prisma.professional.findFirst({
+        where: { userId: data.userId, id: { not: id } },
+        select: { id: true },
+      });
+      if (taken) return fail("Esta conta já está vinculada a outro profissional", 409);
+      linkedUserId = user.id;
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.professional.update({
         where: { id },
@@ -31,6 +47,7 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
           bio: data.bio || null,
           commissionRate: data.commissionRate,
           active: data.active,
+          userId: linkedUserId,
         },
       });
       await tx.professionalService.deleteMany({ where: { professionalId: id } });

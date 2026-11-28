@@ -33,23 +33,25 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const data = reviewSchema.parse(body);
     const appointmentId = body.appointmentId as string | undefined;
-    const companyId = body.companyId as string | undefined;
-    if (!companyId) return fail("Informe a salão", 400);
+    if (!appointmentId) return fail("Informe o atendimento avaliado", 400);
 
-    if (appointmentId) {
-      const appt = await prisma.appointment.findUnique({ where: { id: appointmentId } });
-      if (!appt || appt.clientId !== session.userId || appt.status !== "COMPLETED") {
-        return fail("Você só pode avaliar atendimentos concluídos seus", 403);
-      }
+    const appt = await prisma.appointment.findUnique({ where: { id: appointmentId } });
+    if (!appt || appt.clientId !== session.userId || appt.status !== "COMPLETED") {
+      return fail("Você só pode avaliar atendimentos concluídos seus", 403);
     }
+    // companyId e professionalId vêm do agendamento, nunca do corpo: impede
+    // que um cliente forje uma avaliação em outra empresa.
+    const companyId = appt.companyId;
+    const existingReview = await prisma.review.findUnique({ where: { appointmentId } });
+    if (existingReview) return fail("Este atendimento já foi avaliado", 409);
 
     const review = await prisma.$transaction(async (tx) => {
       const r = await tx.review.create({
         data: {
           companyId,
           clientId: session.userId,
-          appointmentId: appointmentId || null,
-          professionalId: body.professionalId || null,
+          appointmentId,
+          professionalId: appt.professionalId,
           rating: data.rating,
           comment: data.comment || null,
         },

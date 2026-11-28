@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleError, ok, fail } from "@/lib/api";
+import { SubscriptionStatus } from "@prisma/client";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -13,6 +14,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     const sub = await prisma.subscription.findUnique({ where: { id } });
     if (!sub) return fail("Assinatura não encontrada", 404);
 
+    if (body.status && !Object.values(SubscriptionStatus).includes(body.status)) return fail("Status inválido", 400);
     const data: any = {};
     if (body.status) data.status = body.status;
     if (body.cancelAtPeriodEnd !== undefined) data.cancelAtPeriodEnd = body.cancelAtPeriodEnd;

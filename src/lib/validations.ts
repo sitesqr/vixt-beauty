@@ -101,6 +101,8 @@ export const professionalSchema = z.object({
   commissionRate: z.coerce.number().int().min(0).max(100).default(0),
   active: z.boolean().default(true),
   serviceIds: z.array(z.string()).default([]),
+  // Conta do profissional no sistema (role PROFESSIONAL), para concluir seus próprios atendimentos.
+  userId: z.string().optional().or(z.literal("")),
 });
 
 export const appointmentSchema = z.object({
@@ -136,6 +138,12 @@ export const productSchema = z.object({
   active: z.boolean().default(true),
 });
 
+/** Baixa de insumo descartável no final de um atendimento (ex.: gilete por corte). */
+export const stockConsumptionSchema = z.object({
+  productId: z.string().min(1, "Selecione um produto"),
+  quantity: z.coerce.number().int().min(1, "Quantidade inválida").max(100).default(1),
+});
+
 export const reviewSchema = z.object({
   rating: z.coerce.number().int().min(1).max(5),
   comment: z.string().max(1000).optional(),
@@ -168,6 +176,29 @@ export const companySettingsSchema = z.object({
     .default([]),
   minAdvanceHours: z.coerce.number().int().min(0).max(720).default(4),
   minRescheduleHours: z.coerce.number().int().min(0).max(720).default(2),
+  lunchEnabled: z.boolean().default(false),
+  lunchStartTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Informe um horário válido").default("12:00"),
+  lunchDurationMin: z.coerce.number().int().min(15).max(240).default(60),
+  whatsappPhoneNumberId: z.string().max(60).optional().or(z.literal("")),
+  whatsappDisplayPhone: z.string().max(30).optional().or(z.literal("")),
+  whatsappAccessToken: z.string().max(2000).optional().or(z.literal("")),
+  whatsappVerifyToken: z.string().max(120).optional().or(z.literal("")),
+  whatsappAppSecret: z.string().max(200).optional().or(z.literal("")),
+  whatsappGreetingMessage: z.string().max(600).optional().or(z.literal("")),
+  whatsappEnabled: z.boolean().default(false),
+  whatsappAiEnabled: z.boolean().default(true),
+});
+
+/** Configuração do bot de WhatsApp (painel da proprietária). */
+export const whatsappConfigSchema = z.object({
+  whatsappPhoneNumberId: z.string().max(60).optional().or(z.literal("")),
+  whatsappDisplayPhone: z.string().max(30).optional().or(z.literal("")),
+  whatsappAccessToken: z.string().max(2000).optional().or(z.literal("")),
+  whatsappVerifyToken: z.string().max(120).optional().or(z.literal("")),
+  whatsappAppSecret: z.string().max(200).optional().or(z.literal("")),
+  whatsappGreetingMessage: z.string().max(600).optional().or(z.literal("")),
+  whatsappEnabled: z.boolean().default(false),
+  whatsappAiEnabled: z.boolean().default(true),
 });
 
 export const forgotPasswordSchema = z.object({
