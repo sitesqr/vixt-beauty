@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { createHash, randomBytes, timingSafeEqual } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
@@ -106,18 +106,26 @@ export async function getSession(): Promise<SessionPayload | null> {
     });
     if (!session || session.expiresAt < new Date()) return null;
 
-    // refresh companyId from DB in case memberships changed
-    const membership = await prisma.membership.findFirst({
-      where: { userId: payload.userId as string },
-      select: { companyId: true },
-    });
+    // O tenant ativo vem do JWT (estável entre requisições). Só consulta o DB
+    // se o token não tiver companyId, usando a membership mais antiga de forma
+    // determinística em vez de um findFirst arbitrário.
+    const tokenCompanyId = payload.companyId as string | null | undefined;
+    let companyId = tokenCompanyId ?? null;
+    if (!companyId && payload.role !== "SUPER_ADMIN") {
+      const membership = await prisma.membership.findFirst({
+        where: { userId: payload.userId as string },
+        orderBy: { createdAt: "asc" },
+        select: { companyId: true },
+      });
+      companyId = membership?.companyId ?? null;
+    }
 
     return {
       userId: payload.userId as string,
       role: payload.role as UserRole,
       name: payload.name as string,
       email: payload.email as string,
-      companyId: (payload.role as string) === "SUPER_ADMIN" ? null : (membership?.companyId ?? null),
+      companyId: payload.role === "SUPER_ADMIN" ? null : companyId,
     };
   } catch {
     return null;
@@ -138,14 +146,29 @@ export async function requireRole(...roles: UserRole[]) {
   return session;
 }
 
-/** Returns the companyId for tenant-scoped queries, always from membership. */
+/** Returns the companyId for tenant-scoped queries, revalidando no banco. */
 export async function requireCompanyContext() {
   const session = await requireAuth();
   if (session.role === "SUPER_ADMIN") {
-    // super admin must pass companyId explicitly — never default to one
     throw new AuthError("SUPER_ADMIN deve informar a empresa", 400);
   }
   if (!session.companyId) throw new AuthError("Sem empresa vinculada", 403);
+
+  // O JWT pode estar desatualizado se a empresa foi excluída ou a membership
+  // removida após o login.
+  const active = await prisma.company.findFirst({
+    where: {
+      id: session.companyId,
+      status: { not: "CANCELLED" },
+      OR: [
+        { ownerId: session.userId },
+        { memberships: { some: { userId: session.userId } } },
+      ],
+    },
+    select: { id: true },
+  });
+  if (!active) throw new AuthError("Empresa indisponível ou acesso removido", 403);
+
   return { ...session, companyId: session.companyId };
 }
 
@@ -155,10 +178,4 @@ export class AuthError extends Error {
     super(message);
     this.status = status;
   }
-}
-
-export function safeEqual(a: string, b: string) {
-  const ba = Buffer.from(a);
-  const bb = Buffer.from(b);
-  return ba.length === bb.length && timingSafeEqual(ba, bb);
 }

@@ -27,6 +27,9 @@ export async function POST(req: NextRequest) {
         where: { id: reset.id },
         data: { usedAt: new Date() },
       }),
+      // Invalida sessões existentes: um token roubado não deve manter o acesso
+      // depois que a senha for redefinida.
+      prisma.session.deleteMany({ where: { userId: reset.userId } }),
     ]);
 
     return ok({ message: "Senha redefinida com sucesso." });

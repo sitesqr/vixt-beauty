@@ -41,6 +41,12 @@ export async function POST(req: NextRequest) {
       if (validCount !== data.serviceIds.length) return fail("Serviço inválido", 400);
     }
 
+    // Se nenhum serviço foi selecionado, vincula todos os serviços ativos da
+    // salão para evitar profissionais "órfãos" que não conseguem agendar.
+    const serviceIds = data.serviceIds.length
+      ? data.serviceIds
+      : (await prisma.service.findMany({ where: { companyId, active: true }, select: { id: true } })).map((s) => s.id);
+
     const professional = await prisma.$transaction(async (tx) => {
       const pro = await tx.professional.create({
         data: {
@@ -55,7 +61,7 @@ export async function POST(req: NextRequest) {
           active: data.active,
         },
       });
-      for (const serviceId of data.serviceIds) {
+      for (const serviceId of serviceIds) {
         await tx.professionalService.create({ data: { professionalId: pro.id, serviceId } });
       }
       // default working hours Mon-Sat

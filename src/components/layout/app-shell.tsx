@@ -25,6 +25,7 @@ import {
   ShieldCheck,
   Sparkles,
   WalletCards,
+  Package,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
@@ -36,10 +37,13 @@ const ownerNav: NavItem[] = [
   { label: "Visão geral", href: "/dashboard", icon: LayoutDashboard },
   { label: "Agenda", href: "/dashboard/agenda", icon: CalendarDays },
   { label: "Agendamentos", href: "/dashboard/agendamentos", icon: LayoutGrid },
+  { label: "Planos para clientes", href: "/dashboard/planos", icon: Sparkles },
   { label: "Profissionais", href: "/dashboard/profissionais", icon: UserCog },
-  { label: "Serviços", href: "/dashboard/servicos", icon: Sparkles },
+  { label: "Serviços", href: "/dashboard/servicos", icon: Scissors },
+  { label: "Estoque", href: "/dashboard/estoque", icon: Package },
   { label: "Clientes", href: "/dashboard/clientes", icon: Users },
   { label: "Financeiro", href: "/dashboard/financeiro", icon: Wallet },
+  { label: "Minha carteira", href: "/dashboard/carteira", icon: WalletCards },
   { label: "Avaliações", href: "/dashboard/avaliacoes", icon: Star },
   { label: "Configurações", href: "/dashboard/configuracoes", icon: Settings },
 ];
@@ -59,6 +63,7 @@ const clientNav: NavItem[] = [
   { label: "Início", href: "/cliente", icon: LayoutDashboard },
   { label: "Agendar", href: "/cliente/agendar", icon: CalendarDays },
   { label: "Meus agendamentos", href: "/cliente/agendamentos", icon: LayoutGrid },
+  { label: "Planos mensais", href: "/cliente/planos", icon: Sparkles },
   { label: "Avaliações", href: "/cliente/avaliacoes", icon: Star },
   { label: "Meu perfil", href: "/cliente/perfil", icon: Settings },
 ];

@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PageHeader, EmptyState, StatusBadge } from "@/components/dashboard/ui";
 import { formatDate } from "@/lib/utils";
+import { DeleteCompanyButton } from "@/components/admin/delete-company-button";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +65,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
                 </div>
                 <StatusBadge status={c.status} />
                 <Link href={`/admin/empresas/${c.id}`} className="vixt-btn-ghost !py-2 text-xs">Ver detalhes</Link>
+                <DeleteCompanyButton companyId={c.id} name={c.name} />
               </div>
             ))}
           </div>

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireCompanyContext } from "@/lib/auth";
 import { handleError, ok } from "@/lib/api";
+import { companySettingsSchema } from "@/lib/validations";
 
 export async function GET() {
   try {
@@ -23,7 +24,7 @@ export async function GET() {
 export async function PUT(req: NextRequest) {
   try {
     const { companyId } = await requireCompanyContext();
-    const body = await req.json();
+    const body = companySettingsSchema.parse(await req.json());
 
     await prisma.$transaction(async (tx) => {
       await tx.company.update({
@@ -34,10 +35,13 @@ export async function PUT(req: NextRequest) {
           logoUrl: body.logoUrl || null,
           phone: body.phone || null,
           whatsapp: body.whatsapp || null,
-          cpfCnpj: body.cpfCnpj || null,
           address: body.address || null,
+          addressNumber: body.addressNumber || null,
+          neighborhood: body.neighborhood || null,
+          zipCode: body.zipCode || null,
           city: body.city || null,
           state: body.state || null,
+          cpfCnpj: body.cpfCnpj ? body.cpfCnpj.replace(/\D/g, "") : null,
         },
       });
 

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { validateSlot } from "@/lib/scheduling";
+import { creditWallet } from "@/lib/wallet";
 import { handleError, ok, fail } from "@/lib/api";
 import { combineDateTime, addMinutes } from "@/lib/utils";
 import { z } from "zod";
@@ -54,15 +55,19 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     if (body.action === "RESCHEDULE") {
       if (!isOwner && !isSuperAdmin) return fail("Acesso negado", 403);
       if (!body.date || !body.time) return fail("Informe a nova data e horário", 400);
-      const conflict = await validateSlot(appt.companyId, appt.professionalId, appt.serviceId, body.date, body.time, id);
+      const items = await prisma.appointmentService.findMany({ where: { appointmentId: id } });
+      const serviceIds = items.length ? items.map((i) => i.serviceId).filter((x): x is string => Boolean(x)) : [appt.serviceId];
+      const totalDuration = items.length
+        ? items.reduce((sum, i) => sum + i.durationMin, 0)
+        : ((await prisma.service.findUnique({ where: { id: appt.serviceId }, select: { durationMin: true } }))?.durationMin ?? 30);
+      const conflict = await validateSlot(appt.companyId, appt.professionalId, serviceIds, body.date, body.time, id);
       if (conflict) return fail(conflict, 409);
       const startAt = combineDateTime(body.date, body.time);
-      const service = await prisma.service.findUnique({ where: { id: appt.serviceId } });
       const updated = await prisma.appointment.update({
         where: { id },
         data: {
           startAt,
-          endAt: addMinutes(startAt, service?.durationMin ?? 30),
+          endAt: addMinutes(startAt, totalDuration),
           status: "CONFIRMED",
           rescheduleRequestedAt: null,
           reminderSentAt: null,
@@ -114,36 +119,89 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     }
 
     if (body.action === "COMPLETE") {
-      if (appt.status === "COMPLETED") return ok(appt);
-      const [pro, commissionAlreadyExists] = await Promise.all([
-        prisma.professional.findUnique({ where: { id: appt.professionalId }, select: { commissionRate: true } }),
-        prisma.commission.findUnique({ where: { appointmentId: id } }),
-      ]);
-
       const result = await prisma.$transaction(async (tx) => {
-        const updated = await tx.appointment.update({ where: { id }, data: { status: "COMPLETED" } });
+        // Guard de idempotência: só a primeira requisição transita para COMPLETED.
+        const claimed = await tx.appointment.updateMany({
+          where: { id, status: { not: "COMPLETED" } },
+          data: { status: "COMPLETED" },
+        });
+        if (claimed.count === 0) {
+          return tx.appointment.findUnique({ where: { id } });
+        }
 
+        // Leituras DENTRO da transação: evita credits/comissões duplicados em concorrência.
+        const [pro, existingUsage, serviceItems, activeSubscription] = await Promise.all([
+          tx.professional.findUnique({ where: { id: appt.professionalId }, select: { commissionRate: true } }),
+          tx.creditUsage.findUnique({ where: { appointmentId: id } }),
+          tx.appointmentService.findMany({ where: { appointmentId: id } }),
+          tx.clientSubscription.findFirst({
+            where: {
+              clientId: appt.clientId,
+              companyId: appt.companyId,
+              status: "ACTIVE",
+              currentPeriodEnd: { gte: new Date() },
+            },
+            orderBy: { currentPeriodEnd: "asc" },
+          }),
+        ]);
+
+        // Consome 1 crédito do plano mensal do cliente, se houver disponível.
+        let usedPlanCredit = false;
+        if (activeSubscription && !existingUsage && activeSubscription.creditsUsed < activeSubscription.creditsTotal) {
+          usedPlanCredit = true;
+          await tx.clientSubscription.update({
+            where: { id: activeSubscription.id },
+            data: { creditsUsed: { increment: 1 } },
+          });
+          await tx.creditUsage.create({
+            data: {
+              subscriptionId: activeSubscription.id,
+              appointmentId: id,
+              clientId: appt.clientId,
+              companyId: appt.companyId,
+            },
+          });
+        }
+
+        // Total dos serviços (snapshots). Fallback para agendamentos anteriores ao modelo de itens.
+        const totalCents = serviceItems.length
+          ? serviceItems.reduce((sum, i) => sum + i.servicePriceCents, 0)
+          : appt.servicePriceCents;
+
+        // Corte avulso (sem crédito de plano): credita o total na carteira uma única vez.
+        // Se o cliente usou crédito do plano, o valor já foi pago quando assinou.
+        if (!usedPlanCredit && !existingUsage && totalCents > 0) {
+          await creditWallet({
+            companyId: appt.companyId,
+            amountCents: totalCents,
+            description: `Corte avulso — ${appt.clientName} · ${appt.serviceName}`,
+            tx,
+          });
+        }
+
+        const commissionAlreadyExists = await tx.commission.findUnique({ where: { appointmentId: id } });
         if (!commissionAlreadyExists && pro) {
-          const amount = Math.round(appt.servicePriceCents * pro.commissionRate / 100);
+          const amount = Math.round(totalCents * pro.commissionRate / 100);
+          const commissionItems = serviceItems.length
+            ? serviceItems.map((i) => ({
+                serviceId: i.serviceId,
+                serviceName: i.serviceName,
+                amountCents: i.servicePriceCents,
+              }))
+            : [{ serviceId: appt.serviceId, serviceName: appt.serviceName, amountCents: totalCents }];
           await tx.commission.create({
             data: {
               companyId: appt.companyId,
               professionalId: appt.professionalId,
               appointmentId: id,
-              grossCents: appt.servicePriceCents,
+              grossCents: totalCents,
               rate: pro.commissionRate,
               amountCents: amount,
-              items: {
-                create: [{
-                  serviceId: appt.serviceId,
-                  serviceName: appt.serviceName,
-                  amountCents: appt.servicePriceCents,
-                }],
-              },
+              items: { create: commissionItems },
             },
           });
         }
-        return updated;
+        return tx.appointment.findUnique({ where: { id } });
       });
       return ok(result);
     }

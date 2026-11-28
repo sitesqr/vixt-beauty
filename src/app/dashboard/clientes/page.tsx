@@ -1,55 +1,89 @@
-import { redirect } from "next/navigation";
-import { Users, CalendarDays, Mail, Phone } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { getDashboardCompany } from "@/lib/dashboard-access";
 import { prisma } from "@/lib/prisma";
-import { PageHeader, EmptyState } from "@/components/dashboard/ui";
-import { formatDate } from "@/lib/utils";
+import { PageHeader } from "@/components/dashboard/ui";
+import { ClientsManager } from "@/components/dashboard/clients-manager";
 
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-  const session = await getSession();
-  if (!session?.companyId) redirect("/login");
+  const companyId = await getDashboardCompany();
 
-  const grouped = await prisma.appointment.groupBy({
-    by: ["clientId", "clientName", "clientPhone"],
-    where: { companyId: session.companyId },
-    _count: true,
-    _sum: { servicePriceCents: true },
-    orderBy: { _count: { clientId: "desc" } },
-  });
+  const [grouped, plans, activeSubs] = await Promise.all([
+    prisma.appointment.groupBy({
+      by: ["clientId", "clientName", "clientPhone"],
+      where: { companyId },
+      _count: true,
+      _sum: { servicePriceCents: true },
+      orderBy: { _count: { clientId: "desc" } },
+    }),
+    prisma.shopPlan.findMany({
+      where: { companyId, active: true },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      select: { id: true, name: true, description: true, priceCents: true, creditsPerMonth: true, durationMonths: true, active: true },
+    }),
+    prisma.clientSubscription.findMany({
+      where: { companyId, status: { in: ["ACTIVE", "PENDING", "EXPIRED"] } },
+      include: { shopPlan: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
 
   const emails = await prisma.user.findMany({
-    where: { id: { in: grouped.map((g) => g.clientId) } },
-    select: { id: true, email: true },
+    where: {
+      role: "CLIENT",
+      active: true,
+      // Apenas clientes vinculados a esta salão (isolamento de tenant).
+      OR: [
+        { clientAppointments: { some: { companyId } } },
+        { clientSubscriptions: { some: { companyId } } },
+        { memberships: { some: { companyId } } },
+      ],
+    },
+    select: { id: true, email: true, name: true, phone: true },
+    orderBy: { name: "asc" },
   });
-  const emailMap = new Map(emails.map((u) => [u.id, u.email]));
+  // Mantém apenas a assinatura mais recente por cliente (prioriza ativa).
+  const subByClient = new Map();
+  for (const s of activeSubs) {
+    const current = subByClient.get(s.clientId);
+    if (!current || (current.status !== "ACTIVE" && s.status === "ACTIVE")) {
+      subByClient.set(s.clientId, s);
+    }
+  }
+
+  const byAppointment = new Map(grouped.map((g) => [g.clientId, g]));
+
+  // Clientes cadastrados (mesmo sem agendamento) também podem receber um plano.
+  const clients = emails.map((u) => {
+    const g = byAppointment.get(u.id);
+    const sub = subByClient.get(u.id);
+    return {
+      clientId: u.id,
+      clientName: g?.clientName || u.name,
+      clientPhone: g?.clientPhone || u.phone || null,
+      email: u.email,
+      appointments: g?._count || 0,
+      totalSpentCents: g?._sum.servicePriceCents || 0,
+      activeSubscription: sub
+        ? {
+            id: sub.id,
+            planName: sub.shopPlan.name,
+            creditsTotal: sub.creditsTotal,
+            creditsUsed: sub.creditsUsed,
+            currentPeriodEnd: sub.currentPeriodEnd.toISOString(),
+            status: sub.status,
+          }
+        : null,
+    };
+  });
 
   return (
     <>
-      <PageHeader title="Clientes" description="Clientes que já realizaram agendamentos nesta salão." />
-      {grouped.length === 0 ? (
-        <EmptyState icon={Users} title="Nenhum cliente ainda" description="Os clientes aparecerão aqui após o primeiro agendamento." />
-      ) : (
-        <div className="vixt-card overflow-hidden">
-          <div className="divide-y divide-white/[0.05]">
-            {grouped.map((g) => (
-              <div key={g.clientId} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-rose-500 to-rose-800 text-sm font-bold text-white">{g.clientName.charAt(0)}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-white">{g.clientName}</p>
-                  <div className="mt-0.5 flex flex-wrap gap-x-4 text-xs text-rose-100/45">
-                    <span className="flex items-center gap-1"><Mail className="h-3 w-3" />{emailMap.get(g.clientId) || "—"}</span>
-                    {g.clientPhone && <span className="flex items-center gap-1"><Phone className="h-3 w-3" />{g.clientPhone}</span>}
-                  </div>
-                </div>
-                <span className="flex items-center gap-1 text-xs text-rose-100/60"><CalendarDays className="h-3.5 w-3.5" /> {g._count} agendamento(s)</span>
-                <span className="w-24 text-right text-sm font-semibold text-rose-300">{((g._sum.servicePriceCents || 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <PageHeader
+        title="Clientes"
+        description="Clientes cadastrados. Atribua planos e gere cobranças via PIX ou cartão; a assinatura ativa após o pagamento."
+      />
+      <ClientsManager clients={clients} plans={plans} />
     </>
   );
 }

@@ -4,13 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { generateToken } from "@/lib/auth";
 import { handleError, ok } from "@/lib/api";
 import { forgotPasswordSchema } from "@/lib/validations";
+import { sendEmail } from "@/lib/email";
 
 export async function POST(req: NextRequest) {
   try {
     const { email } = forgotPasswordSchema.parse(await req.json());
     const user = await prisma.user.findUnique({ where: { email } });
 
-    // Always return success — don't reveal which emails exist.
+    // Sempre responde sucesso — não revela quais e-mails existem.
     if (user) {
       const token = generateToken();
       const tokenHash = createHash("sha256").update(token).digest("hex");
@@ -21,8 +22,14 @@ export async function POST(req: NextRequest) {
           expiresAt: new Date(Date.now() + 60 * 60 * 1000),
         },
       });
-      // In production: send e-mail with `token`. In dev we log it.
-      console.log(`[PASSWORD RESET] ${email} -> token: ${token}`);
+
+      const baseUrl = process.env.RENDER_EXTERNAL_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3001";
+      const link = `${baseUrl.replace(/\/$/, "")}/redefinir-senha?token=${encodeURIComponent(token)}`;
+      await sendEmail({
+        to: email,
+        subject: "Redefinição de senha — VIXT Beauty",
+        text: `Recebemos um pedido para redefinir sua senha. Acesse o link abaixo em até 1 hora:\n\n${link}\n\nSe não foi você, ignore este e-mail.`,
+      });
     }
 
     return ok({ message: "Se este e-mail estiver cadastrado, você receberá as instruções em breve." });

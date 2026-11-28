@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 type Shop = { id: string; name: string; slug: string; city: string | null; state: string | null };
 type Service = { id: string; name: string; durationMin: number; priceCents: number };
-type Pro = { id: string; name: string };
+type Pro = { id: string; name: string; serviceIds?: string[] };
 
 export function ClientBooking({ shops }: { shops: Shop[] }) {
   const [companyId, setCompanyId] = useState(shops[0]?.id || "");
@@ -23,7 +23,7 @@ export function ClientBooking({ shops }: { shops: Shop[] }) {
       .then((j) => {
         if (j.success) {
           setServices(j.data.services.map((s: any) => ({ id: s.id, name: s.name, durationMin: s.durationMin, priceCents: s.priceCents })));
-          setProfessionals(j.data.professionals.map((p: any) => ({ id: p.id, name: p.name })));
+          setProfessionals(j.data.professionals.map((p: any) => ({ id: p.id, name: p.name, serviceIds: (p.services || []).map((s: any) => s.serviceId) })));
         }
       })
       .finally(() => setLoading(false));

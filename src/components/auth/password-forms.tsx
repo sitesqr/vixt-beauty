@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
+import { PasswordInput } from "@/components/ui/password-input";
 
 export function ForgotPasswordForm() {
   const { toast } = useToast();
@@ -90,11 +91,11 @@ export function ResetPasswordForm() {
       </div>
       <div>
         <label className="vixt-label">Nova senha</label>
-        <input required type="password" minLength={8} className="vixt-input" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+        <PasswordInput required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
       </div>
       <div>
         <label className="vixt-label">Confirmar nova senha</label>
-        <input required type="password" minLength={8} className="vixt-input" value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} />
+        <PasswordInput required minLength={8} value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} />
       </div>
       <button disabled={loading} className="vixt-btn-primary w-full">
         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Redefinir senha"}

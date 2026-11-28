@@ -32,17 +32,26 @@ export async function POST(req: NextRequest) {
       return fail(`Seu plano permite até ${plan.plan.maxServices} serviços`, 403);
     }
 
-    const service = await prisma.service.create({
-      data: {
-        companyId,
-        name: data.name,
-        description: data.description || null,
-        category: data.category || null,
-        priceCents: Math.round(data.price * 100),
-        durationMin: data.durationMin,
-        imageUrl: data.imageUrl || null,
-        active: data.active,
-      },
+    const service = await prisma.$transaction(async (tx) => {
+      const created = await tx.service.create({
+        data: {
+          companyId,
+          name: data.name,
+          description: data.description || null,
+          category: data.category || null,
+          priceCents: Math.round(data.price * 100),
+          durationMin: data.durationMin,
+          imageUrl: data.imageUrl || null,
+          active: data.active,
+        },
+      });
+      // Vincula o novo serviço a todos os profissionais ativos do salão,
+      // para que o agendamento nunca falhe por falta de vínculo.
+      const pros = await tx.professional.findMany({ where: { companyId, active: true }, select: { id: true } });
+      for (const pro of pros) {
+        await tx.professionalService.create({ data: { professionalId: pro.id, serviceId: created.id } });
+      }
+      return created;
     });
     return ok(service, 201);
   } catch (e) {

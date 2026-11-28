@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Check, Loader2, ArrowLeft, ArrowRight, Building2, User } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { slugify } from "@/lib/utils";
+import { PasswordInput } from "@/components/ui/password-input";
 
 type Plan = {
   id: string;
@@ -111,11 +112,11 @@ export function RegisterShopForm() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="vixt-label">Senha</label>
-              <input required type="password" minLength={8} className="vixt-input" placeholder="Mín. 8 caracteres" value={form.password} onChange={(e) => set("password", e.target.value)} />
+              <PasswordInput required minLength={8} placeholder="Mín. 8 caracteres" value={form.password} onChange={(e) => set("password", e.target.value)} />
             </div>
             <div>
               <label className="vixt-label">Confirmar senha</label>
-              <input required type="password" minLength={8} className="vixt-input" placeholder="Repita a senha" value={form.confirmPassword} onChange={(e) => set("confirmPassword", e.target.value)} />
+              <PasswordInput required minLength={8} placeholder="Repita a senha" value={form.confirmPassword} onChange={(e) => set("confirmPassword", e.target.value)} />
             </div>
           </div>
           <button onClick={() => setStep(2)} className="vixt-btn-primary w-full" disabled={!form.name || !form.email || !form.phone || !form.password || form.password !== form.confirmPassword}>

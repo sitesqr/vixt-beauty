@@ -9,7 +9,7 @@ const googleSchema = z.object({
   credential: z.string().min(1, "Credencial do Google ausente"),
 });
 
-const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
 
 /**
  * Autenticação/cadastro de clientes com Google (One Tap / botão).
@@ -20,16 +20,21 @@ export async function POST(req: NextRequest) {
   try {
     const { credential } = googleSchema.parse(await req.json());
 
-    if (!process.env.GOOGLE_CLIENT_ID) {
+    const clientId = process.env.GOOGLE_CLIENT_ID || process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    if (!clientId) {
       return fail("Login com Google não configurado nesta instalação", 503);
     }
 
-    // Verifica assinatura, audiência, emissor e validade do token.
+    // Nonce enviado no cookie httpOnly pelo /start — protege contra replay.
+    const nonce = req.cookies.get("vixt-google-nonce")?.value;
+
+    // Verifica assinatura, audiência, emissor, nonce e validade do token.
     let ticket;
     try {
       ticket = await client.verifyIdToken({
         idToken: credential,
-        audience: process.env.GOOGLE_CLIENT_ID,
+        audience: clientId,
+        ...(nonce ? { nonce } : {}),
       });
     } catch {
       return fail("Sessão do Google inválida ou expirada. Tente novamente.", 401);
@@ -92,7 +97,9 @@ export async function POST(req: NextRequest) {
 
     await createSession(user);
 
-    return ok({ redirect: "/cliente", role: user.role, name: user.name });
+    const res = ok({ redirect: "/cliente", role: user.role, name: user.name });
+    res.cookies.set("vixt-google-nonce", "", { httpOnly: true, maxAge: 0, path: "/" });
+    return res;
   } catch (error) {
     return handleError(error);
   }

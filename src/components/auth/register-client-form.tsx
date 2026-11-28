@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { GoogleButton } from "@/components/auth/google-button";
+import { PasswordInput } from "@/components/ui/password-input";
 
 export function RegisterClientForm() {
   const router = useRouter();
@@ -58,11 +59,11 @@ export function RegisterClientForm() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="vixt-label">Senha</label>
-            <input required type="password" minLength={8} className="vixt-input" placeholder="Mín. 8 caracteres" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+            <PasswordInput required minLength={8} placeholder="Mín. 8 caracteres" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
           </div>
           <div>
             <label className="vixt-label">Confirmar senha</label>
-            <input required type="password" minLength={8} className="vixt-input" placeholder="Repita a senha" value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} />
+            <PasswordInput required minLength={8} placeholder="Repita a senha" value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} />
           </div>
         </div>
         <div className="rounded-xl border border-rose-500/20 bg-rose-500/[0.06] p-3 text-xs text-rose-200">

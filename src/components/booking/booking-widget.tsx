@@ -2,46 +2,64 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Check, Loader2, Clock, Scissors, User, ChevronLeft, ChevronRight, UserPlus } from "lucide-react";
+import {  Check, Loader2, Clock, Scissors, ChevronLeft, ChevronRight} from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { cn, formatCurrency } from "@/lib/utils";
 
 export type BookingService = { id: string; name: string; durationMin: number; priceCents: number };
-export type BookingPro = { id: string; name: string };
+export type BookingPro = { id: string; name: string; serviceIds?: string[] };
 
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 function toISO(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 
 export function BookingWidget({
   companyId,
   services,
   professionals,
   mode = "public",
-  onBooked,
-}: {
+  onBooked }: {
   companyId: string;
   services: BookingService[];
   professionals: BookingPro[];
   mode?: "owner" | "client" | "public";
-  onBooked?: () => void;
-}) {
+  onBooked?: () => void; }) {
   const { toast } = useToast();
   const router = useRouter();
-  const [serviceId, setServiceId] = useState(services[0]?.id || "");
+  const detailsParam = mode === "owner" ? "&includeDetails=1" : "";
+  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(services[0] ? [services[0].id] : []);
   const [professionalId, setProfessionalId] = useState(professionals[0]?.id || "");
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDate, setSelectedDate] = useState(toISO(new Date()));
-  const [slots, setSlots] = useState<{ time: string; available: boolean }[]>([]);
+  const [slots, setSlots] = useState<{ time: string; available: boolean; bookedBy?: string; serviceName?: string }[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [guest, setGuest] = useState({ name: "", email: "", phone: "" });
   const [showGuest, setShowGuest] = useState(mode === "public");
 
-  const service = services.find((s) => s.id === serviceId);
+  const selectedServices = selectedServiceIds.map((id) => services.find((s) => s.id === id)).filter((s): s is BookingService => Boolean(s));
+  const totalDuration = selectedServices.reduce((sum, s) => sum + s.durationMin, 0);
+  const totalPrice = selectedServices.reduce((sum, s) => sum + s.priceCents, 0);
+  const serviceQuery = selectedServiceIds.join(",");
+
+  function toggleService(id: string) {
+    setSelectedServiceIds((ids) => ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  }
+
+  // Profissionais que realizam TODOS os serviços selecionados (quando disponível).
+  const eligiblePros = useMemo(() => {
+    if (selectedServiceIds.length === 0) return professionals;
+    const withInfo = professionals.filter((p) => p.serviceIds !== undefined);
+    if (withInfo.length === 0) return professionals; // compatibilidade com dados sem o vínculo
+    return withInfo.filter((p) => selectedServiceIds.every((id) => p.serviceIds!.includes(id))); }, [professionals, selectedServiceIds]);
+
+  // Se o profissional atual não atende o serviço escolhido, seleciona um válido.
+  useEffect(() => {
+    if (eligiblePros.length === 0) return;
+    if (!eligiblePros.some((p) => p.id === professionalId)) {
+      setProfessionalId(eligiblePros[0].id); } }, [eligiblePros, professionalId]);
 
   const days = useMemo(() => {
     const base = new Date();
@@ -49,38 +67,32 @@ export function BookingWidget({
     return Array.from({ length: 7 }, (_, i) => {
       const d = new Date(base);
       d.setDate(base.getDate() + i);
-      return { iso: toISO(d), day: WEEKDAYS[d.getDay()], num: d.getDate(), month: d.getMonth() + 1 };
-    });
-  }, [weekOffset]);
+      return { iso: toISO(d), day: WEEKDAYS[d.getDay()], num: d.getDate(), month: d.getMonth() + 1, year: d.getFullYear() }; }); }, [weekOffset]);
 
   useEffect(() => {
-    if (!serviceId || !professionalId || !selectedDate) return;
+    if (!serviceQuery || !professionalId || !selectedDate) return;
     setLoadingSlots(true);
     setSelectedTime(null);
-    fetch(`/api/availability?companyId=${companyId}&professionalId=${professionalId}&serviceId=${serviceId}&date=${selectedDate}`)
+    fetch(`/api/availability?companyId=${companyId}&professionalId=${professionalId}&serviceIds=${serviceQuery}&date=${selectedDate}${detailsParam}`)
       .then((r) => r.json())
       .then((j) => setSlots(j.success ? j.data : []))
       .catch(() => setSlots([]))
-      .finally(() => setLoadingSlots(false));
-  }, [companyId, professionalId, serviceId, selectedDate]);
+      .finally(() => setLoadingSlots(false)); }, [companyId, professionalId, serviceQuery, selectedDate]);
 
   async function confirm() {
-    if (!selectedTime) return;
+    if (!selectedTime || selectedServiceIds.length === 0) return;
     if (showGuest && (!guest.name || !guest.email || !guest.phone)) {
       toast("Preencha seus dados para confirmar", "error");
-      return;
-    }
+      return; }
     setSubmitting(true);
     try {
       const res = await fetch("/api/appointments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          companyId, professionalId, serviceId,
+          companyId, professionalId, serviceIds: selectedServiceIds,
           date: selectedDate, time: selectedTime,
-          guestName: guest.name, guestEmail: guest.email, guestPhone: guest.phone,
-        }),
-      });
+          guestName: guest.name, guestEmail: guest.email, guestPhone: guest.phone }) });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error?.message || "Erro ao agendar");
       toast("Agendamento confirmado com sucesso!");
@@ -88,46 +100,50 @@ export function BookingWidget({
       onBooked?.();
       router.refresh();
       // reload slots
-      const r = await fetch(`/api/availability?companyId=${companyId}&professionalId=${professionalId}&serviceId=${serviceId}&date=${selectedDate}`);
+      const r = await fetch(`/api/availability?companyId=${companyId}&professionalId=${professionalId}&serviceIds=${serviceQuery}&date=${selectedDate}${detailsParam}`);
       const jj = await r.json();
-      if (jj.success) setSlots(jj.data);
-    } catch (err: any) {
-      toast(err.message || "Erro ao agendar", "error");
-    } finally {
-      setSubmitting(false);
-    }
-  }
+      if (jj.success) setSlots(jj.data); } catch (err: any) {
+      toast(err.message || "Erro ao agendar", "error"); } finally {
+      setSubmitting(false); } }
 
   return (
     <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
       <div className="space-y-5">
         <div className="vixt-card p-5">
-          <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-rose-100/45">1. Serviço</p>
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-rose-100/45">1. Serviços</p>
+            <span className="text-[10px] text-rose-100/45">Selecione um ou mais</span>
+          </div>
           <div className="space-y-2">
-            {services.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => setServiceId(s.id)}
-                className={cn(
-                  "flex w-full items-center gap-3 rounded-xl border p-3 text-left transition",
-                  s.id === serviceId ? "border-rose-500/50 bg-rose-500/[0.08]" : "border-white/[0.06] hover:border-white/15"
-                )}
-              >
-                <Scissors className={cn("h-4 w-4 shrink-0", s.id === serviceId ? "text-rose-400" : "text-rose-100/45")} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-white">{s.name}</span>
-                  <span className="text-[11px] text-rose-100/45">{s.durationMin} min</span>
-                </span>
-                <span className="text-sm font-semibold text-rose-300">{formatCurrency(s.priceCents)}</span>
-              </button>
-            ))}
+            {services.map((s) => {
+              const active = selectedServiceIds.includes(s.id);
+              return (
+                <button
+                  key={s.id}
+                  onClick={() => toggleService(s.id)}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-xl border p-3 text-left transition",
+                    active ? "border-rose-500/50 bg-rose-500/[0.08]" : "border-white/[0.06] hover:border-white/15"
+                  )}
+                >
+                  <Scissors className={cn("h-4 w-4 shrink-0", active ? "text-rose-400" : "text-rose-100/45")} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-white">{s.name}</span>
+                    <span className="text-[11px] text-rose-100/45">{s.durationMin} min</span>
+                  </span>
+                  <span className="text-sm font-semibold text-rose-300">{formatCurrency(s.priceCents)}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         <div className="vixt-card p-5">
           <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-rose-100/45">2. Profissional</p>
           <div className="space-y-2">
-            {professionals.map((p) => (
+            {eligiblePros.length === 0 ? (
+              <p className="py-2 text-center text-xs text-rose-100/45">Nenhum profissional disponível para este serviço.</p>
+            ) : eligiblePros.map((p) => (
               <button
                 key={p.id}
                 onClick={() => setProfessionalId(p.id)}
@@ -181,7 +197,7 @@ export function BookingWidget({
               >
                 <span className="text-[10px] uppercase">{d.day}</span>
                 <span className="text-lg font-bold">{d.num}</span>
-                <span className="text-[10px]">{d.month}/{String(d.num % 100).padStart(2, "0")}</span>
+                <span className="text-[10px]">{d.month}/{d.year}</span>
               </button>
             ))}
           </div>
@@ -190,7 +206,7 @@ export function BookingWidget({
         <div className="vixt-card p-5">
           <div className="mb-4 flex items-center justify-between">
             <p className="text-xs font-semibold uppercase tracking-wider text-rose-100/45">Horários disponíveis</p>
-            {service && <span className="flex items-center gap-1 text-[11px] text-rose-100/45"><Clock className="h-3 w-3" /> {service.durationMin} min</span>}
+            {selectedServices.length > 0 && <span className="flex items-center gap-1 text-[11px] text-rose-100/45"><Clock className="h-3 w-3" /> {totalDuration} min</span>}
           </div>
           {loadingSlots ? (
             <div className="flex h-32 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-rose-400" /></div>
@@ -203,16 +219,22 @@ export function BookingWidget({
                   key={s.time}
                   disabled={!s.available}
                   onClick={() => setSelectedTime(s.time)}
+                  title={s.bookedBy ? `Agendado: ${s.bookedBy}${s.serviceName ? ` · ${s.serviceName}` : ""}` : undefined}
                   className={cn(
-                    "rounded-lg border py-2.5 text-sm font-medium transition",
+                    "flex flex-col items-center gap-0.5 rounded-lg border px-1 py-2.5 text-sm font-medium transition",
                     !s.available
-                      ? "cursor-not-allowed border-white/[0.03] bg-white/[0.01] text-rose-100/30 line-through"
+                      ? "cursor-not-allowed border-white/[0.03] bg-white/[0.01] text-slate-700"
                       : s.time === selectedTime
                         ? "border-rose-500 bg-rose-500 text-white"
-                        : "border-white/10 bg-white/[0.03] text-rose-50 hover:border-rose-500/50"
+                        : "border-white/10 bg-white/[0.03] text-slate-200 hover:border-rose-500/50"
                   )}
                 >
-                  {s.time}
+                  <span className={!s.available ? "line-through" : undefined}>{s.time}</span>
+                  {s.bookedBy && (
+                    <span className="w-full truncate text-[9px] font-normal leading-tight text-amber-400/80" title={s.bookedBy}>
+                      {s.bookedBy.split(" ")[0]}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -224,12 +246,12 @@ export function BookingWidget({
             <div className="mb-4 flex items-center justify-between flex-wrap gap-2">
               <div>
                 <p className="text-xs text-rose-100/45">Resumo do agendamento</p>
-                <p className="mt-1 font-semibold text-white">{service?.name}</p>
+                <p className="mt-1 font-semibold text-white">{selectedServices.map((s) => s.name).join(" + ") || "—"}</p>
                 <p className="text-xs text-rose-100/60">
                   {selectedDate.split("-").reverse().join("/")} às {selectedTime} · {professionals.find((p) => p.id === professionalId)?.name}
                 </p>
               </div>
-              <span className="text-xl font-bold text-rose-300">{service ? formatCurrency(service.priceCents) : ""}</span>
+              <span className="text-xl font-bold text-rose-300">{selectedServices.length ? formatCurrency(totalPrice) : ""}</span>
             </div>
 
             {mode === "public" && showGuest && (
@@ -250,5 +272,4 @@ export function BookingWidget({
         )}
       </div>
     </div>
-  );
-}
+  ); }

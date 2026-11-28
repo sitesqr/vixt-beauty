@@ -71,7 +71,12 @@ Salão demo: `/b/belle-essence`
 | `EVOLUTION_API_URL` | URL base da Evolution API (ex.: `https://evolution.seudominio.com`) |
 | `EVOLUTION_API_KEY` | Chave global da Evolution API (header `apikey`) |
 | `EVOLUTION_INSTANCE` | Nome da instância WhatsApp conectada na Evolution |
-| `CRON_SECRET` | Segredo que protege o endpoint de lembretes (`Authorization: Bearer <CRON_SECRET>`) |
+| `CRON_SECRET` | Segredo que protege os endpoints de lembretes (`Authorization: Bearer <CRON_SECRET>`) |
+| `RENDER_EXTERNAL_URL` | URL pública (definida automaticamente no Render) |
+| `RESEND_API_KEY` | Chave do Resend para e-mails transacionais (opcional) |
+| `EMAIL_FROM` | Remetente dos e-mails (padrão `VIXT Beauty <onboarding@resend.dev>`) |
+| `ASAAS_WEBHOOK_EMAIL` | E-mail usado ao registrar o webhook no Asaas |
+| `MIGRATION_ATTEMPTS` / `MIGRATION_RETRY_INTERVAL` | Tentativas/espera ao aplicar migrações no boot (padrão 5 / 3s) |
 
 ### Lembrete automático de WhatsApp (10 minutos antes)
 O sistema avisa a cliente automaticamente quando está chegando a sua vez no salão.
@@ -83,6 +88,18 @@ Fluxo:
 4. O campo `reminder_sent_at` do agendamento garante idempotência: cada agendamento recebe no máximo um lembrete. Se a API falhar, o campo é liberado para nova tentativa; se o horário for remarcado, o lembrete é reagendado.
 
 > Sem as variáveis da Evolution configuradas, o envio roda em **modo dry-run**: a mensagem apenas aparece no log do servidor (`[whatsapp:dry-run]`), sem enviar de fato. Útil para desenvolver/testar sem credenciais.
+
+### Planos mensais do salão, carteira interna e estoque
+Além da assinatura da plataforma, cada salão pode criar **planos mensais para suas clientes** (`/dashboard/planos`) com créditos de atendimento. A assinatura só é ativada após confirmação do pagamento via webhook; cada atendimento concluído consome 1 crédito (ou credita o valor na carteira quando é avulso).
+
+- **Carteira do salão** (`/dashboard/carteira`): saldo, extrato e saque via PIX. Cadastre a chave PIX em Configurações. O saque exige saldo e usa a API de transferências do Asaas — a chave de API precisa ter permissão para transferências.
+- **Estoque** (`/dashboard/estoque`): CRUD de produtos com preço, quantidade, categoria e código de barras.
+- **Clientes** (`/dashboard/clientes`): atribuir plano, gerar cobrança (PIX/cartão), reexibir cobrança pendente e remover cliente com estorno dos planos pagos.
+- **Lembretes de plano**: crie um Cron Job chamando `GET /api/cron/subscription-reminders` com `Authorization: Bearer <CRON_SECRET>` (diariamente). Avisa 3 dias/1 dia antes e expira planos vencidos, bloqueando novos agendamentos.
+- Antes de gerar cobranças, o salão precisa ter CPF/CNPJ, número do endereço e CEP cadastrados em Configurações.
+
+### Troca de senha e segurança
+Clientes e proprietárias podem trocar a senha em `/cliente/perfil` e `/dashboard/configuracoes`. A troca invalida as sessões dos outros dispositivos. Todos os campos de senha têm botão mostrar/ocultar. O login com Google usa nonce anti-replay.
 
 ### Carteira Asaas (pagamentos das assinaturas)
 O painel **SUPER ADMIN → Carteira Asaas** (`/admin/asaas`) permite configurar API key, ambiente e carteira, visualizar saldo e cobranças, e registrar o webhook no Asaas.

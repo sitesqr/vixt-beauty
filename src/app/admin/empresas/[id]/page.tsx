@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { StatusBadge } from "@/components/dashboard/ui";
 import { CompanyControls } from "@/components/admin/company-controls";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { DeleteCompanyButton } from "@/components/admin/delete-company-button";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +49,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             <p className="text-sm text-rose-100/45">/{company.slug} · Criada em {formatDate(company.createdAt)}</p>
           </div>
         </div>
-        <a href={`/b/${company.slug}`} target="_blank" className="vixt-btn-ghost">Ver página pública ↗</a>
+        <div className="flex items-center gap-2">
+          <a href={`/b/${company.slug}`} target="_blank" className="vixt-btn-ghost">Ver página pública ↗</a>
+          <DeleteCompanyButton companyId={company.id} name={company.name} />
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

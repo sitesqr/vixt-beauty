@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Loader2, ArrowLeft } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { slugify } from "@/lib/utils";
+import { PasswordInput } from "@/components/ui/password-input";
 
 type Plan = { id: string; name: string; priceCents: number; trialDays: number };
 
@@ -45,8 +46,8 @@ export function NewCompanyForm({ plans }: { plans: Plan[] }) {
           <div className="sm:col-span-2"><label className="vixt-label">Nome completo</label><input required className="vixt-input" value={form.name} onChange={(e) => set("name", e.target.value)} /></div>
           <div><label className="vixt-label">E-mail</label><input required type="email" className="vixt-input" value={form.email} onChange={(e) => set("email", e.target.value)} /></div>
           <div><label className="vixt-label">Telefone</label><input required className="vixt-input" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="(11) 99999-9999" /></div>
-          <div><label className="vixt-label">Senha provisória</label><input required type="password" minLength={8} className="vixt-input" value={form.password} onChange={(e) => set("password", e.target.value)} /></div>
-          <div><label className="vixt-label">Confirmar senha</label><input required type="password" minLength={8} className="vixt-input" value={form.confirmPassword} onChange={(e) => set("confirmPassword", e.target.value)} /></div>
+          <div><label className="vixt-label">Senha provisória</label><PasswordInput required minLength={8} value={form.password} onChange={(e) => set("password", e.target.value)} /></div>
+          <div><label className="vixt-label">Confirmar senha</label><PasswordInput required minLength={8} value={form.confirmPassword} onChange={(e) => set("confirmPassword", e.target.value)} /></div>
         </div>
       </div>
 

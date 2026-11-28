@@ -17,7 +17,7 @@ export default async function Page() {
 
   return (
     <>
-      <PageHeader title="Configurações" description="Personalize sua salão, horários e políticas." />
+      <PageHeader title="Configurações" description="Personalize seu salão, horários e políticas." />
       <div className="mb-6 rounded-2xl border border-rose-500/20 bg-rose-500/[0.06] p-5">
         <p className="text-xs text-rose-100/45">Sua página pública</p>
         <a href={`/b/${company.slug}`} target="_blank" className="mt-1 inline-block text-lg font-semibold text-rose-300 hover:underline">
@@ -28,8 +28,9 @@ export default async function Page() {
       <SettingsForm
         initial={{
           name: company.name, description: company.description || "", logoUrl: company.logoUrl || "", phone: company.phone || "",
-          whatsapp: company.whatsapp || "", cpfCnpj: company.cpfCnpj || "", address: company.address || "", city: company.city || "",
-          state: company.state || "",
+          whatsapp: company.whatsapp || "", cpfCnpj: company.cpfCnpj || "", address: company.address || "",
+          addressNumber: company.addressNumber || "", neighborhood: company.neighborhood || "", zipCode: company.zipCode || "",
+          city: company.city || "", state: company.state || "",
           workingHours: [0,1,2,3,4,5,6].map((d) => {
             const wh = company.workingHours.find((w) => w.dayOfWeek === d);
             return { dayOfWeek: d, openTime: wh?.openTime || "09:00", closeTime: wh?.closeTime || "20:00", enabled: wh?.enabled ?? (d >= 1 && d <= 6) };
@@ -38,6 +39,7 @@ export default async function Page() {
           minRescheduleHours: company.cancellationPolicy?.minRescheduleHours ?? 2,
         }}
         planName={subscription?.plan.name || "—"}
+        accountEmail={session.email}
       />
     </>
   );

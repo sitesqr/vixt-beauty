@@ -27,6 +27,28 @@ export class AsaasError extends Error {
   }
 }
 
+/** Exige CPF/CNPJ, número e CEP do salão antes de gerar qualquer cobrança. */
+export async function assertBillingReady(companyId: string) {
+  const company = await prisma.company.findUnique({
+    where: { id: companyId },
+    select: { cpfCnpj: true, addressNumber: true, zipCode: true },
+  });
+  const missing: string[] = [];
+  if (!company?.cpfCnpj || ![11, 14].includes(company.cpfCnpj.replace(/\D/g, "").length)) {
+    missing.push("CPF/CNPJ");
+  }
+  if (!company?.addressNumber) missing.push("número do endereço");
+  if (!company?.zipCode || company.zipCode.replace(/\D/g, "").length !== 8) missing.push("CEP");
+
+  if (missing.length) {
+    throw new AsaasError(
+      `Cadastre ${missing.join(", ")} do salão em Configurações antes de gerar cobranças`,
+      400
+    );
+  }
+  return company;
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -250,6 +272,28 @@ export async function listPayments(limit = 100) {
     (p) => typeof p.externalReference === "string" && p.externalReference.startsWith(ASAAS_REFERENCE_PREFIX)
   );
   return { data };
+}
+
+/** Cria uma transferência PIX (saque da carteira do salão). */
+export async function createPixTransfer(params: {
+  valueCents: number;
+  pixKey: string;
+  pixKeyType: "CPF" | "CNPJ" | "EMAIL" | "PHONE" | "EVP";
+  description?: string;
+  externalReference: string;
+}): Promise<{ id: string; status: string }> {
+  return request<{ id: string; status: string }>("POST", "/transfers", {
+    value: params.valueCents / 100,
+    pixAddressKey: params.pixKey,
+    pixAddressKeyType: params.pixKeyType,
+    description: (params.description || "Saque VIXT Beauty").slice(0, 80),
+    externalReference: params.externalReference,
+  });
+}
+
+/** Lista os webhooks cadastrados na conta Asaas. */
+export async function listWebhooks(): Promise<{ data: Array<{ id: string; url: string; enabled?: boolean }> }> {
+  return request<{ data: Array<{ id: string; url: string; enabled?: boolean }> }>("GET", "/webhooks?limit=100");
 }
 
 /** ID do evento do webhook a partir do payload (suporta vários formatos). */

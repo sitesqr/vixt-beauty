@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Wallet, Save, Webhook, RefreshCw, CheckCircle2 } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
+import { PasswordInput } from "@/components/ui/password-input";
 
 type Overview = {
   configured: boolean;
@@ -78,7 +79,7 @@ export function AsaasManager({ overview, config }: { overview: Overview; config:
           </div>
           <div>
             <label className="vixt-label">API Key</label>
-            <input type="password" className="vixt-input" placeholder="Chave de API do Asaas" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} />
+            <PasswordInput className="vixt-input" placeholder="Chave de API do Asaas" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} />
             {config?.apiKey && <p className="mt-1 text-[11px] text-rose-100/35">Atual: {config.apiKey} (deixe em branco para manter)</p>}
           </div>
           <div>
@@ -87,7 +88,7 @@ export function AsaasManager({ overview, config }: { overview: Overview; config:
           </div>
           <div>
             <label className="vixt-label">Webhook Token (opcional)</label>
-            <input type="password" className="vixt-input" placeholder="Token de segurança do webhook" value={form.webhookToken} onChange={(e) => setForm({ ...form, webhookToken: e.target.value })} />
+            <PasswordInput className="vixt-input" placeholder="Token de segurança do webhook" value={form.webhookToken} onChange={(e) => setForm({ ...form, webhookToken: e.target.value })} />
           </div>
           <label className="flex items-center gap-2 text-sm text-rose-50/80">
             <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} className="accent-rose-500" /> Integração ativa

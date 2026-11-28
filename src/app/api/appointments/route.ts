@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession, hashPassword } from "@/lib/auth";
+import { getSession, hashPassword, generateToken } from "@/lib/auth";
 import { validateSlot } from "@/lib/scheduling";
 import { handleError, ok, fail } from "@/lib/api";
 import { appointmentSchema } from "@/lib/validations";
-import { addMinutes, combineDateTime, digitsOnly } from "@/lib/utils";
+import { addMinutes, combineDateTime } from "@/lib/utils";
 
 /** Fetch appointments. Owner sees company appointments; client sees own; public can query by company. */
 export async function GET(req: NextRequest) {
@@ -47,8 +47,13 @@ export async function GET(req: NextRequest) {
     // Public: slug-based lookup for a shop's page (no sensitive client data)
     const slug = q.get("slug");
     if (slug) {
+      const company = await prisma.company.findFirst({
+        where: { slug, status: { notIn: ["SUSPENDED", "CANCELLED"] } },
+        select: { id: true },
+      });
+      if (!company) return fail("Salão indisponível", 403);
       const items = await prisma.appointment.findMany({
-        where: { company: { slug }, status: { in: ["CONFIRMED", "COMPLETED"] } },
+        where: { companyId: company.id, status: { in: ["CONFIRMED", "COMPLETED"] } },
         select: { startAt: true, endAt: true, status: true },
       });
       return ok(items);
@@ -67,24 +72,31 @@ export async function POST(req: NextRequest) {
     const data = appointmentSchema.parse(body);
     const session = await getSession();
 
+    const serviceIds = data.serviceIds?.length ? data.serviceIds : [data.serviceId!];
     const error = await validateSlot(
       data.companyId,
       data.professionalId,
-      data.serviceId,
+      serviceIds,
       data.date,
       data.time
     );
     if (error) return fail(error, 409);
 
-    const [service, pro, company] = await Promise.all([
-      prisma.service.findFirst({ where: { id: data.serviceId, companyId: data.companyId } }),
+    // Mantém a ordem em que o cliente selecionou os serviços.
+    const [services, pro, company] = await Promise.all([
+      prisma.service.findMany({ where: { id: { in: serviceIds }, companyId: data.companyId } }),
       prisma.professional.findFirst({ where: { id: data.professionalId, companyId: data.companyId } }),
       prisma.company.findUnique({ where: { id: data.companyId } }),
     ]);
-    if (!service || !pro || !company) return fail("Dados inválidos", 400);
+    const ordered = serviceIds.map((id) => services.find((s) => s.id === id)).filter((s): s is (typeof services)[number] => Boolean(s));
+    if (ordered.length !== serviceIds.length || !pro || !company) return fail("Dados inválidos", 400);
+
+    const totalDuration = ordered.reduce((sum, s) => sum + s.durationMin, 0);
+    const totalPrice = ordered.reduce((sum, s) => sum + s.priceCents, 0);
+    const names = ordered.map((s) => s.name).join(" + ");
 
     const startAt = combineDateTime(data.date, data.time);
-    const endAt = addMinutes(startAt, service.durationMin);
+    const endAt = addMinutes(startAt, totalDuration);
 
     let clientId: string;
     let clientName: string;
@@ -113,7 +125,8 @@ export async function POST(req: NextRequest) {
           name: guestName,
           email: guestEmail,
           phone: guestPhone,
-          passwordHash: await hashPassword(digitsOnly(guestPhone).slice(-6) + "@Vixt"),
+          // Senha aleatória imprevisível: o convidado define a sua via "Esqueci minha senha".
+          passwordHash: await hashPassword(generateToken()),
           role: "CLIENT",
         },
       }));
@@ -122,23 +135,45 @@ export async function POST(req: NextRequest) {
       clientPhone = user.phone;
     }
 
+    // Cliente com plano vencido/bloqueado deve regularizar antes de agendar.
+    const blocked = await prisma.clientSubscription.findFirst({
+      where: {
+        companyId: data.companyId,
+        clientId,
+        status: { in: ["PENDING", "EXPIRED", "CANCELLED"] },
+        currentPeriodEnd: { lt: new Date() },
+      },
+      orderBy: { currentPeriodEnd: "desc" },
+    });
+    if (blocked) {
+      return fail("Seu plano está vencido ou com pagamento pendente. Regularize o pagamento para agendar novamente.", 403);
+    }
+
     const appointment = await prisma.$transaction(async (tx) => {
       const appt = await tx.appointment.create({
         data: {
           companyId: data.companyId,
           clientId,
           professionalId: data.professionalId,
-          serviceId: data.serviceId,
+          serviceId: ordered[0].id,
           startAt,
           endAt,
           status: "CONFIRMED",
           notes: data.notes || null,
-          // snapshots preserve history against later price/name changes
-          serviceName: service.name,
-          servicePriceCents: service.priceCents,
+          // snapshots com o TOTAL (mantém relatórios/financeiro funcionando)
+          serviceName: names,
+          servicePriceCents: totalPrice,
           professionalName: pro.name,
           clientName,
           clientPhone,
+          appointmentServices: {
+            create: ordered.map((s) => ({
+              serviceId: s.id,
+              serviceName: s.name,
+              servicePriceCents: s.priceCents,
+              durationMin: s.durationMin,
+            })),
+          },
         },
       });
 
@@ -149,7 +184,7 @@ export async function POST(req: NextRequest) {
           appointmentId: appt.id,
           type: "APPOINTMENT_CONFIRMED",
           title: "Agendamento confirmado!",
-          message: `${service.name} com ${pro.name} em ${data.date} às ${data.time}.`,
+          message: `${names} com ${pro.name} em ${data.date} às ${data.time}.`,
         },
       });
 

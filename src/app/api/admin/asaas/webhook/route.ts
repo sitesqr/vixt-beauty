@@ -3,7 +3,7 @@ import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { handleError, ok, fail } from "@/lib/api";
-import { AsaasError, configureWebhook, getAsaasConfig } from "@/lib/asaas";
+import { AsaasError, configureWebhook, getAsaasConfig, listWebhooks } from "@/lib/asaas";
 
 export async function POST() {
   try {
@@ -16,12 +16,15 @@ export async function POST() {
 
     // Gera um token seguro (>32 caracteres) e salva no banco para validar o header asaas-token.
     const authToken = cfg.webhookToken || `whsec_${randomBytes(32).toString("base64url")}`;
+
+    // Idempotência real: reaproveita um webhook já cadastrado para a mesma URL.
     try {
-      await configureWebhook(webhookUrl, authToken);
+      const existing = await listWebhooks();
+      const found = (existing.data || []).find((w) => w.url === webhookUrl);
+      if (!found) await configureWebhook(webhookUrl, authToken);
     } catch (e) {
-      // Se já existir um webhook idêntico, considerar sucesso (idempotente).
-      const message = e instanceof Error ? e.message : "";
-      if (!message.includes("Já existe")) throw e;
+      if (e instanceof AsaasError) return fail(e.message, e.status);
+      throw e;
     }
 
     const dbConfig = await prisma.asaasConfig.findFirst();

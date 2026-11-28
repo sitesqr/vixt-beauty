@@ -1,0 +1,46 @@
+# VIXT Beauty — deploy no Render (plano free).
+# Banco exclusivo no Neon. Nenhum dado é compartilhado com o OficinaPro.
+services:
+  - type: web
+    name: vixt-beauty
+    runtime: node
+    region: oregon
+    plan: free
+    branch: master
+    autoDeploy: true
+    buildCommand: npm install && npm run build
+    startCommand: sh scripts/start.sh
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: CRON_SECRET
+        generateValue: true
+      - key: ASAAS_API_KEY
+        sync: false
+      - key: ASAAS_ENVIRONMENT
+        value: production
+      - key: ASAAS_WALLET_ID
+        sync: false
+      - key: ASAAS_WEBHOOK_TOKEN
+        sync: false
+      - key: ASAAS_WEBHOOK_EMAIL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: VIXT Beauty <onboarding@resend.dev>
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: NEXT_PUBLIC_GOOGLE_CLIENT_ID
+        sync: false
+      - key: MIGRATION_ATTEMPTS
+        value: "5"
+      - key: MIGRATION_RETRY_INTERVAL
+        value: "3"

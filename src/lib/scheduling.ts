@@ -4,18 +4,39 @@ import { addMinutes, combineDateTime } from "./utils";
 
 const BLOCKING_STATUSES = ["PENDING", "CONFIRMED", "RESCHEDULE_REQUESTED"] as const;
 
+/** Normaliza um ou vários IDs de serviço em um array. */
+export function normalizeServiceIds(serviceIds: string | string[]): string[] {
+  const ids = Array.isArray(serviceIds) ? serviceIds : [serviceIds];
+  return [...new Set(ids.filter(Boolean))];
+}
+
+/** Carrega os serviços, valida o tenant e retorna a duração total. */
+async function loadServices(companyId: string, serviceIds: string | string[]) {
+  const ids = normalizeServiceIds(serviceIds);
+  if (ids.length === 0) return null;
+  const services = await prisma.service.findMany({
+    where: { id: { in: ids }, companyId, active: true },
+  });
+  if (services.length !== ids.length) return null;
+  return {
+    services,
+    ids,
+    totalDuration: services.reduce((sum, s) => sum + s.durationMin, 0),
+  };
+}
+
 /** All slots for a professional on a given date (YYYY-MM-DD). */
 export async function getAvailableSlots(
   companyId: string,
   professionalId: string,
-  serviceId: string,
+  serviceId: string | string[],
   dateStr: string
 ) {
   const date = new Date(`${dateStr}T12:00:00Z`);
   const dayOfWeek = date.getUTCDay();
 
-  const [service, proHours, timeOffs, appointments, policy] = await Promise.all([
-    prisma.service.findFirst({ where: { id: serviceId, companyId, active: true } }),
+  const [loaded, proHours, timeOffs, appointments, policy] = await Promise.all([
+    loadServices(companyId, serviceId),
     prisma.professionalWorkingHour.findFirst({ where: { professionalId, dayOfWeek, enabled: true } }),
     prisma.timeOff.findMany({
       where: {
@@ -32,20 +53,21 @@ export async function getAvailableSlots(
         startAt: { gte: new Date(`${dateStr}T00:00:00-03:00`) },
         endAt: { lte: new Date(`${dateStr}T23:59:59-03:00`) },
       },
-      select: { startAt: true, endAt: true },
+      select: { startAt: true, endAt: true, clientName: true, serviceName: true },
     }),
     prisma.cancellationPolicy.findUnique({ where: { companyId } }),
   ]);
 
-  if (!service || !proHours) return [];
+  if (!loaded || !proHours) return [];
 
-  const slots: { time: string; available: boolean }[] = [];
-  const duration = service.durationMin;
-  const slotStep = 15;
+  const slots: { time: string; available: boolean; bookedBy?: string; serviceName?: string }[] = [];
+  const duration = loaded.totalDuration;
+  const slotStep = 30;
 
   const [sh, sm] = proHours.startTime.split(":").map(Number);
   const [eh, em] = proHours.endTime.split(":").map(Number);
-  let cursor = sh * 60 + sm;
+  // Arredonda o início para o próximo múltiplo de 30 min (ex.: 09:15 -> 09:30).
+  let cursor = Math.ceil((sh * 60 + sm) / slotStep) * slotStep;
   const end = eh * 60 + em;
 
   const now = Date.now();
@@ -59,10 +81,14 @@ export async function getAvailableSlots(
     const finish = addMinutes(start, duration);
 
     const overlapsTimeOff = timeOffs.some((t) => start < t.endAt && finish > t.startAt);
-    const overlapsAppointment = appointments.some((a) => start < a.endAt && finish > a.startAt);
+    const conflicting = appointments.find((a) => start < a.endAt && finish > a.startAt);
     const tooSoon = start.getTime() < now + minAdvanceMs;
 
-    slots.push({ time, available: !overlapsTimeOff && !overlapsAppointment && !tooSoon });
+    slots.push({
+      time,
+      available: !overlapsTimeOff && !conflicting && !tooSoon,
+      ...(conflicting ? { bookedBy: conflicting.clientName, serviceName: conflicting.serviceName } : {}),
+    });
     cursor += slotStep;
   }
   return slots;
@@ -72,21 +98,21 @@ export async function getAvailableSlots(
 export async function validateSlot(
   companyId: string,
   professionalId: string,
-  serviceId: string,
+  serviceId: string | string[],
   dateStr: string,
   time: string,
   excludeAppointmentId?: string
 ) {
-  const service = await prisma.service.findFirst({ where: { id: serviceId, companyId, active: true } });
-  if (!service) return "Serviço indisponível";
+  const loaded = await loadServices(companyId, serviceId);
+  if (!loaded) return "Serviço indisponível";
 
   const pro = await prisma.professional.findFirst({ where: { id: professionalId, companyId, active: true } });
   if (!pro) return "Profissional indisponível";
 
-  const isOffered = await prisma.professionalService.findUnique({
-    where: { professionalId_serviceId: { professionalId, serviceId } },
+  const offeredCount = await prisma.professionalService.count({
+    where: { professionalId, serviceId: { in: loaded.ids } },
   });
-  if (!isOffered) return "Este profissional não realiza esse serviço";
+  if (offeredCount !== loaded.ids.length) return "Este profissional não realiza todos os serviços escolhidos";
 
   const date = new Date(`${dateStr}T12:00:00Z`);
   const dayOfWeek = date.getUTCDay();
@@ -96,7 +122,7 @@ export async function validateSlot(
   if (!hours) return "Profissional não atende neste dia";
 
   const start = combineDateTime(dateStr, time);
-  const end = addMinutes(start, service.durationMin);
+  const end = addMinutes(start, loaded.totalDuration);
   const [sh, sm] = hours.startTime.split(":").map(Number);
   const [eh, em] = hours.endTime.split(":").map(Number);
   const workStart = combineDateTime(dateStr, `${String(sh).padStart(2, "0")}:${String(sm).padStart(2, "0")}`);
@@ -104,12 +130,12 @@ export async function validateSlot(
   if (start < workStart || end > workEnd) return "Horário fora do expediente";
 
   const companyHours = await prisma.workingHour.findFirst({ where: { companyId, dayOfWeek, enabled: true } });
-  if (!companyHours) return "Salão fechada neste dia";
+  if (!companyHours) return "Salão fechado neste dia";
   const [csh, csm] = companyHours.openTime.split(":").map(Number);
   const [ceh, cem] = companyHours.closeTime.split(":").map(Number);
   const storeStart = combineDateTime(dateStr, `${String(csh).padStart(2, "0")}:${String(csm).padStart(2, "0")}`);
   const storeEnd = combineDateTime(dateStr, `${String(ceh).padStart(2, "0")}:${String(cem).padStart(2, "0")}`);
-  if (start < storeStart || end > storeEnd) return "Horário fora do funcionamento da salão";
+  if (start < storeStart || end > storeEnd) return "Horário fora do funcionamento do salão";
 
   const conflict = await prisma.appointment.findFirst({
     where: {
