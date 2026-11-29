@@ -96,7 +96,7 @@ Além da assinatura da plataforma, cada salão pode criar **planos mensais para 
 - **Estoque** (`/dashboard/estoque`): CRUD de produtos com preço, quantidade, categoria e código de barras.
 - **Clientes** (`/dashboard/clientes`): atribuir plano, gerar cobrança (PIX/cartão), reexibir cobrança pendente e remover cliente com estorno dos planos pagos.
 - **Lembretes de plano**: crie um Cron Job chamando `GET /api/cron/subscription-reminders` com `Authorization: Bearer <CRON_SECRET>` (diariamente). Avisa 3 dias/1 dia antes e expira planos vencidos, bloqueando novos agendamentos.
-- Antes de gerar cobranças, o salão precisa ter CPF/CNPJ, número do endereço e CEP cadastrados em Configurações.
+- Antes de gerar cobranças, o salão precisa ter CPF/CNPJ, número do endereço e CEP cadastrados em Configurações. Sem isso, os botões de PIX/cartão ficam desabilitados na área do cliente (`/cliente/planos`) com um aviso para contatar o salão — o motivo técnico não é exposto ao cliente final.
 
 ### Troca de senha e segurança
 Clientes e proprietárias podem trocar a senha em `/cliente/perfil` e `/dashboard/configuracoes`. A troca invalida as sessões dos outros dispositivos. Todos os campos de senha têm botão mostrar/ocultar. O login com Google usa nonce anti-replay.

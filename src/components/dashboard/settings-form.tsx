@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Save, Loader2, Clock, UtensilsCrossed, MessageCircle, Bot, Copy } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { ChangePasswordForm } from "@/components/change-password-form";
-import { cn } from "@/lib/utils";
+import { cn, maskCpfCnpj, maskZipCode } from "@/lib/utils";
 
 const DAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 type WH = { dayOfWeek: number; openTime: string; closeTime: string; enabled: boolean };
@@ -23,7 +23,11 @@ type Initial = {
 export function SettingsForm({ initial, planName, accountEmail, webhookUrl }: { initial: Initial; planName: string; accountEmail?: string; webhookUrl?: string }) {
   const router = useRouter();
   const { toast } = useToast();
-  const [form, setForm] = useState(initial);
+  const [form, setForm] = useState(() => ({
+    ...initial,
+    cpfCnpj: maskCpfCnpj(initial.cpfCnpj || ""),
+    zipCode: maskZipCode(initial.zipCode || ""),
+  }));
   const [saving, setSaving] = useState(false);
 
   const setWH = (d: number, patch: Partial<WH>) =>
@@ -74,13 +78,13 @@ export function SettingsForm({ initial, planName, accountEmail, webhookUrl }: { 
           <div><label className="vixt-label">WhatsApp</label><input className="vixt-input" value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} /></div>
           <div className="sm:col-span-2"><label className="vixt-label">Endereço</label><input className="vixt-input" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
           <div><label className="vixt-label">Número</label><input className="vixt-input" placeholder="Ex.: 1200" value={form.addressNumber} onChange={(e) => setForm({ ...form, addressNumber: e.target.value })} /></div>
-          <div><label className="vixt-label">CEP</label><input className="vixt-input" placeholder="00000-000" value={form.zipCode} onChange={(e) => setForm({ ...form, zipCode: e.target.value })} /></div>
+          <div><label className="vixt-label">CEP</label><input className="vixt-input" placeholder="00000-000" value={form.zipCode} onChange={(e) => setForm({ ...form, zipCode: maskZipCode(e.target.value) })} /></div>
           <div><label className="vixt-label">Bairro</label><input className="vixt-input" value={form.neighborhood} onChange={(e) => setForm({ ...form, neighborhood: e.target.value })} /></div>
           <div><label className="vixt-label">Cidade</label><input className="vixt-input" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></div>
           <div><label className="vixt-label">UF</label><input maxLength={2} className="vixt-input" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value.toUpperCase() })} /></div>
           <div className="sm:col-span-2">
             <label className="vixt-label">CPF / CNPJ do salão</label>
-            <input className="vixt-input" placeholder="Somente números (11 ou 14 dígitos)" value={form.cpfCnpj} onChange={(e) => setForm({ ...form, cpfCnpj: e.target.value.replace(/[^\d]/g, "").slice(0, 14) })} />
+            <input className="vixt-input" placeholder="000.000.000-00 ou 00.000.000/0000-00" value={form.cpfCnpj} onChange={(e) => setForm({ ...form, cpfCnpj: maskCpfCnpj(e.target.value) })} />
             <p className="mt-1 text-[11px] text-amber-300/80">Obrigatório para gerar cobranças de planos via PIX ou cartão (exigido pelo Asaas).</p>
           </div>
         </div>

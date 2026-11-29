@@ -49,6 +49,27 @@ export function maskPhone(value: string) {
   return d.replace(/(\d{2})(\d)/, "($1) $2").replace(/(\d{5})(\d)/, "$1-$2");
 }
 
+/** Máscara em tempo real: CPF 000.000.000-00 ou CNPJ 00.000.000/0000-00. */
+export function maskCpfCnpj(value: string) {
+  const d = digitsOnly(value).slice(0, 14);
+  if (d.length <= 11) {
+    return d
+      .replace(/(\d{3})(\d)/, "$1.$2")
+      .replace(/(\d{3})(\d)/, "$1.$2")
+      .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+  }
+  return d
+    .replace(/(\d{2})(\d)/, "$1.$2")
+    .replace(/(\d{3})(\d)/, "$1.$2")
+    .replace(/(\d{3})(\d)/, "$1/$2")
+    .replace(/(\d{4})(\d{1,2})$/, "$1-$2");
+}
+
+/** Máscara em tempo real de CEP: 00000-000. */
+export function maskZipCode(value: string) {
+  return digitsOnly(value).slice(0, 8).replace(/(\d{5})(\d)/, "$1-$2");
+}
+
 /** Combine a date (YYYY-MM-DD) and time (HH:mm) in America/Sao_Paulo into a UTC Date. */
 export function combineDateTime(dateStr: string, timeStr: string) {
   // Build using explicit UTC offset for Brazil (no DST since 2019): -03:00

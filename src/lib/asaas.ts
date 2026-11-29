@@ -27,22 +27,37 @@ export class AsaasError extends Error {
   }
 }
 
-/** Exige CPF/CNPJ, número e CEP do salão antes de gerar qualquer cobrança. */
-export async function assertBillingReady(companyId: string) {
-  const company = await prisma.company.findUnique({
-    where: { id: companyId },
-    select: { cpfCnpj: true, addressNumber: true, zipCode: true },
-  });
+/** Dados mínimos do salão exigidos pelo Asaas para gerar uma cobrança. */
+export type BillingReadiness = {
+  ready: boolean;
+  /** Somente uso interno (painel do salão). Nunca exponha ao cliente final. */
+  missing: string[];
+};
+
+export function checkBillingReadiness(company: {
+  cpfCnpj?: string | null;
+  addressNumber?: string | null;
+  zipCode?: string | null;
+} | null): BillingReadiness {
   const missing: string[] = [];
   if (!company?.cpfCnpj || ![11, 14].includes(company.cpfCnpj.replace(/\D/g, "").length)) {
     missing.push("CPF/CNPJ");
   }
   if (!company?.addressNumber) missing.push("número do endereço");
   if (!company?.zipCode || company.zipCode.replace(/\D/g, "").length !== 8) missing.push("CEP");
+  return { ready: missing.length === 0, missing };
+}
 
-  if (missing.length) {
+/** Exige CPF/CNPJ, número e CEP do salão antes de gerar qualquer cobrança. */
+export async function assertBillingReady(companyId: string) {
+  const company = await prisma.company.findUnique({
+    where: { id: companyId },
+    select: { cpfCnpj: true, addressNumber: true, zipCode: true },
+  });
+  const { ready, missing } = checkBillingReadiness(company);
+  if (!ready) {
     throw new AsaasError(
-      `Cadastre ${missing.join(", ")} do salão em Configurações antes de gerar cobranças`,
+      `Este salão ainda não habilitou pagamentos online. Avise o salão para cadastrar ${missing.join(", ")} em Configurações.`,
       400
     );
   }

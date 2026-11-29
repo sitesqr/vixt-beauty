@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Users, CalendarDays, Mail, Phone, Sparkles, Loader2, X, CheckCircle2, CircleSlash, Check, QrCode, CreditCard, Copy, ExternalLink, Clock, Trash2 } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/dashboard/ui";
-import { cn, formatCurrency, formatDate } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, maskCpfCnpj, maskZipCode } from "@/lib/utils";
 
 type Plan = {
   id: string;
@@ -45,6 +45,17 @@ type PayResult = {
   checkoutUrl?: string;
 };
 
+type BillingData = {
+  cpfCnpj: string; address: string | null; addressNumber: string | null;
+  neighborhood: string | null; zipCode: string | null; city: string | null; state: string | null;
+  ready: boolean; missing: string[];
+};
+
+const emptyBilling: BillingData = {
+  cpfCnpj: "", address: "", addressNumber: "", neighborhood: "", zipCode: "", city: "", state: "",
+  ready: true, missing: [],
+};
+
 export function ClientsManager({ clients, plans }: { clients: ClientRow[]; plans: Plan[] }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -57,15 +68,60 @@ export function ClientsManager({ clients, plans }: { clients: ClientRow[]; plans
   const [pendingCharge, setPendingCharge] = useState<(PayResult & { planName: string; id?: string }) | null>(null);
   const [loadingCharge, setLoadingCharge] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  const [billing, setBilling] = useState<BillingData>(emptyBilling);
+  const [savingBilling, setSavingBilling] = useState(false);
 
   const availablePlans = plans.filter((p) => p.active !== false);
   const selectedPlan = availablePlans.find((p) => p.id === planId);
+
+  async function loadBilling() {
+    try {
+      const res = await fetch("/api/company/billing");
+      const json = await res.json();
+      if (res.ok) setBilling({
+        ...json.data,
+        cpfCnpj: maskCpfCnpj(json.data.cpfCnpj || ""),
+        zipCode: maskZipCode(json.data.zipCode || ""),
+      });
+    } catch { /* mantém o estado atual se falhar */ }
+  }
+
+  useEffect(() => { loadBilling(); }, []);
 
   function open(client: ClientRow) {
     setTarget(client);
     setPlanId(availablePlans[0]?.id || "");
     setMethod("PIX");
     setResult(null);
+    loadBilling();
+  }
+
+  function updateBillingField(field: keyof BillingData, value: string) {
+    setBilling((b) => ({ ...b, [field]: value }));
+  }
+
+  async function saveBilling() {
+    setSavingBilling(true);
+    try {
+      const res = await fetch("/api/company/billing", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cpfCnpj: billing.cpfCnpj, address: billing.address || "",
+          addressNumber: billing.addressNumber || "", neighborhood: billing.neighborhood || "",
+          zipCode: billing.zipCode || "", city: billing.city || "", state: billing.state || "",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error?.message || "Erro ao salvar dados de cobrança");
+      setBilling((b) => ({ ...b, ready: json.data.billingReady, missing: [] }));
+      toast("Dados de cobrança salvos! Você já pode gerar a cobrança.");
+      router.refresh();
+    } catch (e: any) {
+      toast(e.message, "error");
+    } finally {
+      setSavingBilling(false);
+    }
   }
 
   async function assign() {
@@ -88,6 +144,9 @@ export function ClientsManager({ clients, plans }: { clients: ClientRow[]; plans
         setTarget(null);
         await showCharge(target);
       } else {
+        if (e.message?.includes("pagamentos online") || e.message?.includes("CPF/CNPJ")) {
+          await loadBilling();
+        }
         toast(e.message, "error");
       }
     } finally {
@@ -278,6 +337,60 @@ export function ClientsManager({ clients, plans }: { clients: ClientRow[]; plans
             </div>
             <p className="text-sm text-slate-400">Cliente: <span className="font-medium text-white">{target.clientName}</span></p>
 
+            {!billing.ready && (
+              <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
+                <div>
+                  <p className="text-sm font-semibold text-amber-300">⚠️ Cadastre os dados de cobrança do salão</p>
+                  <p className="mt-1 text-[11px] text-amber-200/70">
+                    Faltam: {billing.missing.join(", ")}. O Asaas exige esses dados para emitir a cobrança.
+                  </p>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label className="vixt-label">CPF/CNPJ do salão</label>
+                    <input className="vixt-input" placeholder="000.000.000-00" value={billing.cpfCnpj}
+                      onChange={(e) => updateBillingField("cpfCnpj", maskCpfCnpj(e.target.value))} disabled={savingBilling} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="vixt-label">Endereço</label>
+                    <input className="vixt-input" placeholder="Rua, avenida..." value={billing.address || ""}
+                      onChange={(e) => updateBillingField("address", e.target.value)} disabled={savingBilling} />
+                  </div>
+                  <div>
+                    <label className="vixt-label">Número</label>
+                    <input className="vixt-input" placeholder="123" value={billing.addressNumber || ""}
+                      onChange={(e) => updateBillingField("addressNumber", e.target.value)} disabled={savingBilling} />
+                  </div>
+                  <div>
+                    <label className="vixt-label">CEP</label>
+                    <input className="vixt-input" placeholder="00000-000" value={billing.zipCode || ""}
+                      onChange={(e) => updateBillingField("zipCode", maskZipCode(e.target.value))} disabled={savingBilling} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="vixt-label">Bairro</label>
+                    <input className="vixt-input" value={billing.neighborhood || ""}
+                      onChange={(e) => updateBillingField("neighborhood", e.target.value)} disabled={savingBilling} />
+                  </div>
+                  <div>
+                    <label className="vixt-label">Cidade</label>
+                    <input className="vixt-input" value={billing.city || ""}
+                      onChange={(e) => updateBillingField("city", e.target.value)} disabled={savingBilling} />
+                  </div>
+                  <div>
+                    <label className="vixt-label">Estado (UF)</label>
+                    <input className="vixt-input" maxLength={2} placeholder="SP" value={billing.state || ""}
+                      onChange={(e) => updateBillingField("state", e.target.value.toUpperCase())} disabled={savingBilling} />
+                  </div>
+                </div>
+                <button onClick={saveBilling} disabled={savingBilling} className="vixt-btn-primary w-full !py-2 text-xs">
+                  {savingBilling ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : <><Check className="h-3.5 w-3.5" /> Salvar dados de cobrança</>}
+                </button>
+                <p className="text-center text-[11px] text-slate-500">
+                  Ou <a href="/dashboard/configuracoes" className="underline font-medium text-brand-300">preencha em Configurações</a>.
+                </p>
+              </div>
+            )}
+
             {result ? (
               <div className="space-y-4">
                 <p className="flex items-center gap-2 text-sm font-semibold text-emerald-400">
@@ -350,9 +463,14 @@ export function ClientsManager({ clients, plans }: { clients: ClientRow[]; plans
                   A assinatura ficará pendente e só será ativada — com créditos liberados e valor creditado na carteira — quando o pagamento for confirmado.
                 </p>
 
-                <button onClick={assign} disabled={busy || !selectedPlan} className="vixt-btn-primary w-full">
+                <button onClick={assign} disabled={busy || !selectedPlan || !billing.ready} className="vixt-btn-primary w-full">
                   {busy ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : <><Check className="h-4 w-4" /> Gerar cobrança</>}
                 </button>
+                {!billing.ready && (
+                  <p className="text-center text-[11px] text-amber-300">
+                    Preencha os dados acima ou em Configurações para habilitar a cobrança.
+                  </p>
+                )}
               </>
             )}
           </div>

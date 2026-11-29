@@ -189,6 +189,19 @@ export const companySettingsSchema = z.object({
   whatsappAiEnabled: z.boolean().default(true),
 });
 
+/** Dados fiscais/endereço do salão exigidos pelo Asaas para gerar cobranças. */
+export const companyBillingSchema = z.object({
+  cpfCnpj: z.string().min(1, "Informe o CPF ou CNPJ")
+    .refine((v) => [11, 14].includes(v.replace(/\D/g, "").length), "Informe um CPF ou CNPJ válido"),
+  address: z.string().max(200).optional().or(z.literal("")),
+  addressNumber: z.string().min(1, "Informe o número do endereço").max(20),
+  neighborhood: z.string().max(80).optional().or(z.literal("")),
+  zipCode: z.string().min(1, "Informe o CEP")
+    .refine((v) => v.replace(/\D/g, "").length === 8, "Informe um CEP válido com 8 dígitos"),
+  city: z.string().max(80).optional().or(z.literal("")),
+  state: z.string().max(2).optional().or(z.literal("")),
+});
+
 /** Configuração do bot de WhatsApp (painel da proprietária). */
 export const whatsappConfigSchema = z.object({
   whatsappPhoneNumberId: z.string().max(60).optional().or(z.literal("")),

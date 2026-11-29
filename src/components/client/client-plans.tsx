@@ -25,6 +25,7 @@ export function ClientPlans({ companies }: { companies: Company[] }) {
   const { toast } = useToast();
   const [companyId, setCompanyId] = useState(companies[0]?.id || "");
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [billingReady, setBillingReady] = useState(true);
   const [subs, setSubs] = useState<Subscription[]>([]);
   const [loading, setLoading] = useState(false);
   const [subsLoading, setSubsLoading] = useState(true);
@@ -38,7 +39,8 @@ export function ClientPlans({ companies }: { companies: Company[] }) {
         fetch(`/api/shop-plans/public?companyId=${companyId}`).then((r) => r.json()),
         fetch(`/api/shop-subscriptions?companyId=${companyId}`).then((r) => r.json()),
       ]);
-      setPlans(p.success ? p.data : []);
+      setPlans(p.success ? p.data?.plans || [] : []);
+      setBillingReady(p.success ? p.data?.billingReady !== false : true);
       setSubs(s.success ? s.data : []);
     } finally { setSubsLoading(false); }
   }
@@ -155,7 +157,7 @@ export function ClientPlans({ companies }: { companies: Company[] }) {
 
                   <p className="mt-3 text-[11px] text-slate-500">Válido até {formatDate(s.currentPeriodEnd)}</p>
 
-                  {needsPay && (
+                  {needsPay && (billingReady ? (
                     <div className="mt-4 grid grid-cols-2 gap-2">
                       <button onClick={() => payPending(s, "PIX")} disabled={loading} className="vixt-btn-primary !py-2 text-xs">
                         <QrCode className="h-3.5 w-3.5" /> PIX
@@ -164,7 +166,11 @@ export function ClientPlans({ companies }: { companies: Company[] }) {
                         <CreditCard className="h-3.5 w-3.5" /> Cartão
                       </button>
                     </div>
-                  )}
+                  ) : (
+                    <p className="mt-4 rounded-lg bg-amber-500/10 p-2 text-[11px] text-amber-300">
+                      Este salão ainda não habilitou pagamentos online. Entre em contato com o salão para liberar seu plano.
+                    </p>
+                  ))}
                 </div>
               );
             })}
@@ -175,6 +181,11 @@ export function ClientPlans({ companies }: { companies: Company[] }) {
       {/* Planos disponíveis */}
       <section>
         <h2 className="mb-3 text-lg font-bold text-white">Planos disponíveis</h2>
+        {!billingReady && (
+          <p className="mb-3 rounded-lg bg-amber-500/10 p-3 text-xs text-amber-300">
+            ⚠️ Este salão ainda não habilitou pagamentos online. Entre em contato com o salão para contratar um plano.
+          </p>
+        )}
         {plans.length === 0 ? (
           <div className="vixt-card p-6 text-sm text-slate-500">Este salão ainda não oferece planos mensais.</div>
         ) : (
@@ -186,10 +197,10 @@ export function ClientPlans({ companies }: { companies: Company[] }) {
                 <p className="mt-4 text-2xl font-bold text-white">{formatCurrency(p.priceCents)}<span className="text-sm font-normal text-slate-500">/mês</span></p>
                 <p className="mt-1 text-xs text-brand-300">{p.creditsPerMonth} crédito(s) mensal(is) · {p.durationMonths} mês(es)</p>
                 <div className="mt-4 grid grid-cols-2 gap-2">
-                  <button onClick={() => subscribe(p, "PIX")} disabled={loading} className="vixt-btn-primary !py-2 text-xs">
+                  <button onClick={() => subscribe(p, "PIX")} disabled={loading || !billingReady} className="vixt-btn-primary !py-2 text-xs">
                     {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <><QrCode className="h-3.5 w-3.5" /> PIX</>}
                   </button>
-                  <button onClick={() => subscribe(p, "CREDIT_CARD")} disabled={loading} className="vixt-btn-ghost !py-2 text-xs">
+                  <button onClick={() => subscribe(p, "CREDIT_CARD")} disabled={loading || !billingReady} className="vixt-btn-ghost !py-2 text-xs">
                     <CreditCard className="h-3.5 w-3.5" /> Cartão
                   </button>
                 </div>
