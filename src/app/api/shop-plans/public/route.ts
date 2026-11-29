@@ -2,12 +2,16 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleError, ok, fail } from "@/lib/api";
 import { checkBillingReadiness } from "@/lib/asaas";
+import { getSession } from "@/lib/auth";
+import { assertClientNotRemoved } from "@/lib/client-access";
 
 /** Planos ativos de um salão — público (vitrine/área do cliente). */
 export async function GET(req: NextRequest) {
   try {
     const companyId = new URL(req.url).searchParams.get("companyId");
     if (!companyId) return fail("Informe o salão", 400);
+    const session = await getSession();
+    if (session?.role === "CLIENT") await assertClientNotRemoved(session.userId, companyId);
     // Salões suspensos/cancelados não devem oferecer planos na vitrine.
     const company = await prisma.company.findFirst({
       where: { id: companyId, status: { notIn: ["SUSPENDED", "CANCELLED"] } },

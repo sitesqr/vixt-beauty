@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { handleError, ok, fail } from "@/lib/api";
 import { z } from "zod";
+import { assertClientNotRemoved } from "@/lib/client-access";
 import { AsaasError, assertBillingReady, createCheckout, createCharge, ensureCustomer, getAsaasConfig, getPixQrCode } from "@/lib/asaas";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -27,6 +28,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       include: { shopPlan: true, company: true, invoice: true },
     });
     if (!sub) return fail("Cobrança não encontrada", 404);
+    if (session.role === "CLIENT") await assertClientNotRemoved(session.userId, sub.companyId);
     if (!sub.shopPlan.active) return fail("Plano indisponível", 404);
 
     const cfg = await getAsaasConfig();

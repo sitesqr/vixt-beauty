@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { SessionPayload } from "@/lib/auth";
+import { isClientRemovedFromCompany } from "./client-access";
 
 type AppointmentRef = {
   id: string;
@@ -33,7 +34,10 @@ export async function getAppointmentAccess(
     (session.role === "OWNER" && session.companyId === appt.companyId) ||
     session.role === "SUPER_ADMIN";
 
-  const isClient = session.role === "CLIENT" && session.userId === appt.clientId;
+  const clientRemoved = session.role === "CLIENT"
+    ? await isClientRemovedFromCompany(session.userId, appt.companyId)
+    : false;
+  const isClient = session.role === "CLIENT" && session.userId === appt.clientId && !clientRemoved;
 
   let isOwnProfessional = false;
   if (session.role === "PROFESSIONAL" && session.companyId === appt.companyId) {

@@ -2,12 +2,19 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { handleError, ok } from "@/lib/api";
+import { removedCompanyIds } from "@/lib/client-access";
 
 export async function GET() {
   try {
     const session = await requireAuth();
+    const excluded = await removedCompanyIds(session.userId);
     const notifications = await prisma.notification.findMany({
-      where: { userId: session.userId },
+      where: {
+        userId: session.userId,
+        ...(excluded.size
+          ? { OR: [{ companyId: null }, { companyId: { notIn: [...excluded] } }] }
+          : {}),
+      },
       orderBy: { createdAt: "desc" },
       take: 50,
     });

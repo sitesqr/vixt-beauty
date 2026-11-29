@@ -4,14 +4,19 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PageHeader, EmptyState } from "@/components/dashboard/ui";
 import { formatDate } from "@/lib/utils";
+import { removedCompanyIds } from "@/lib/client-access";
 
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
   const session = await getSession();
   if (!session) redirect("/login");
+  const excluded = await removedCompanyIds(session.userId);
   const reviews = await prisma.review.findMany({
-    where: { clientId: session.userId },
+    where: {
+      clientId: session.userId,
+      ...(excluded.size ? { companyId: { notIn: [...excluded] } } : {}),
+    },
     orderBy: { createdAt: "desc" },
     include: { company: { select: { name: true, slug: true } } },
   });

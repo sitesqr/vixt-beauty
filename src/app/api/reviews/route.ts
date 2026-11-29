@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession, requireAuth } from "@/lib/auth";
 import { handleError, ok, fail } from "@/lib/api";
 import { reviewSchema } from "@/lib/validations";
+import { assertClientNotRemoved } from "@/lib/client-access";
 
 /** Public GET by slug; auth-protected POST. */
 export async function GET(req: NextRequest) {
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
     // companyId e professionalId vêm do agendamento, nunca do corpo: impede
     // que um cliente forje uma avaliação em outra empresa.
     const companyId = appt.companyId;
+    await assertClientNotRemoved(session.userId, companyId);
     const existingReview = await prisma.review.findUnique({ where: { appointmentId } });
     if (existingReview) return fail("Este atendimento já foi avaliado", 409);
 

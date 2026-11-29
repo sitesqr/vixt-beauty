@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getAvailableSlots, normalizeServiceIds } from "@/lib/scheduling";
 import { getSession } from "@/lib/auth";
 import { handleError, ok, fail } from "@/lib/api";
+import { assertClientNotRemoved } from "@/lib/client-access";
 
 /** Public endpoint: available slots for a shop/professional/service(s) on a date. */
 export async function GET(req: NextRequest) {
@@ -18,6 +19,8 @@ export async function GET(req: NextRequest) {
     if (!companyId || !professionalId || ids.length === 0 || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return fail("Parâmetros inválidos", 400);
     }
+    const session = await getSession();
+    if (session?.role === "CLIENT") await assertClientNotRemoved(session.userId, companyId);
 
     // make sure ids belong to the same company (no cross-tenant probing)
     const [pro, services] = await Promise.all([
@@ -31,7 +34,6 @@ export async function GET(req: NextRequest) {
     // O parâmetro includeDetails=1 por si só NÃO autoriza: exige sessão ativa
     // e revalida o vínculo com a empresa no banco (JWT pode estar desatualizado).
     if (q.get("includeDetails") === "1") {
-      const session = await getSession();
       if (session && session.role !== "SUPER_ADMIN" && session.companyId === companyId) {
         const linked = await prisma.company.findFirst({
           where: {

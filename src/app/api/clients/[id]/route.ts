@@ -7,11 +7,16 @@ import { refundClientPlans } from "@/lib/wallet";
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * Remove um cliente do salão (soft delete) e estorna da carteira o valor
- * dos planos pagos por ele que ainda não foi sacado.
+ * Remove um cliente DESTE salão (soft delete por tenant) e estorna da carteira
+ * o valor dos planos pagos por ele que ainda não foi sacado.
+ *
+ * O User NÃO é desativado: a conta continua válida para login e para os demais
+ * salões. O vínculo removido é registrado em ClientRemoval (userId + companyId)
+ * e usado para esconder o cliente da listagem e bloquear seu acesso a este salão.
+ *
  * Preserva o histórico de agendamentos, comissões e faturas — as FKs com
  * Appointment/ShopInvoice/Review são Restrict, então um hard delete quebraria
- * o histórico financeiro. Marcar active=false o esconde da listagem.
+ * o histórico financeiro.
  */
 export async function DELETE(_req: NextRequest, { params }: Ctx) {
   try {
@@ -34,7 +39,12 @@ export async function DELETE(_req: NextRequest, { params }: Ctx) {
     if (!client) return fail("Cliente não encontrado nesta salão", 404);
 
     const result = await prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id }, data: { active: false } });
+      // Soft delete apenas neste salão — a conta global continua ativa.
+      await tx.clientRemoval.upsert({
+        where: { userId_companyId: { userId: id, companyId } },
+        update: {},
+        create: { userId: id, companyId },
+      });
 
       // Cancela planos ativos/pendentes para não gerar cobranças futuras.
       await tx.clientSubscription.updateMany({

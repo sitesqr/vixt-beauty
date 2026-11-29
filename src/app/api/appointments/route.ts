@@ -5,6 +5,7 @@ import { validateSlot } from "@/lib/scheduling";
 import { handleError, ok, fail } from "@/lib/api";
 import { appointmentSchema } from "@/lib/validations";
 import { addMinutes, combineDateTime } from "@/lib/utils";
+import { assertClientNotRemoved, removedCompanyIds } from "@/lib/client-access";
 
 /** Fetch appointments. Owner sees company appointments; client sees own; public can query by company. */
 export async function GET(req: NextRequest) {
@@ -32,8 +33,12 @@ export async function GET(req: NextRequest) {
     }
 
     if (session?.role === "CLIENT") {
+      const excluded = await removedCompanyIds(session.userId);
       const items = await prisma.appointment.findMany({
-        where: { clientId: session.userId },
+        where: {
+          clientId: session.userId,
+          ...(excluded.size ? { companyId: { notIn: [...excluded] } } : {}),
+        },
         orderBy: { startAt: "desc" },
         include: {
           company: { select: { name: true, slug: true } },
@@ -71,6 +76,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const data = appointmentSchema.parse(body);
     const session = await getSession();
+    if (session?.role === "CLIENT") await assertClientNotRemoved(session.userId, data.companyId);
 
     const serviceIds = data.serviceIds?.length ? data.serviceIds : [data.serviceId!];
     const error = await validateSlot(

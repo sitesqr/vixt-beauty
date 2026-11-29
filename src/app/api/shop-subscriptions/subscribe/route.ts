@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { handleError, ok, fail } from "@/lib/api";
 import { subscribeShopPlanSchema } from "@/lib/validations";
+import { assertClientNotRemoved } from "@/lib/client-access";
 import { AsaasError, assertBillingReady, createCheckout, createCharge, ensureCustomer, getAsaasConfig, getPixQrCode } from "@/lib/asaas";
 
 /** Cliente contrata um plano mensal do salão e paga via Asaas. */
@@ -20,6 +21,7 @@ export async function POST(req: NextRequest) {
       include: { company: true },
     });
     if (!plan || !plan.active) return fail("Plano não encontrado ou inativo", 404);
+    await assertClientNotRemoved(session.userId, plan.companyId);
     await assertBillingReady(plan.companyId);
 
     // Evita assinatura ativa duplicada na mesma salão.

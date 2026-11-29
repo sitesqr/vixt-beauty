@@ -94,7 +94,7 @@ Além da assinatura da plataforma, cada salão pode criar **planos mensais para 
 
 - **Carteira do salão** (`/dashboard/carteira`): saldo, extrato e saque via PIX. Cadastre a chave PIX em Configurações. O saque exige saldo e usa a API de transferências do Asaas — a chave de API precisa ter permissão para transferências.
 - **Estoque** (`/dashboard/estoque`): CRUD de produtos com preço, quantidade, categoria e código de barras.
-- **Clientes** (`/dashboard/clientes`): atribuir plano, gerar cobrança (PIX/cartão), reexibir cobrança pendente e remover cliente com estorno dos planos pagos.
+- **Clientes** (`/dashboard/clientes`): atribuir plano, gerar cobrança (PIX/cartão), reexibir cobrança pendente e remover cliente com estorno dos planos pagos. A remoção é **por salão** (`ClientRemoval`): a conta do cliente continua ativa para login e para os demais salões; ele apenas deixa de ver/agendar/assinar naquele salão. Clientes removidos antes desta correção são reativados pela migration.
 - **Lembretes de plano**: crie um Cron Job chamando `GET /api/cron/subscription-reminders` com `Authorization: Bearer <CRON_SECRET>` (diariamente). Avisa 3 dias/1 dia antes e expira planos vencidos, bloqueando novos agendamentos.
 - Antes de gerar cobranças, o salão precisa ter CPF/CNPJ, número do endereço e CEP cadastrados em Configurações. Sem isso, os botões de PIX/cartão ficam desabilitados na área do cliente (`/cliente/planos`) com um aviso para contatar o salão — o motivo técnico não é exposto ao cliente final.
 

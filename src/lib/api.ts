@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { AuthError } from "./auth";
+import { ClientRemovedError } from "./client-access";
 
 export function ok<T>(data: T, status = 200) {
   return NextResponse.json({ success: true, data }, { status });
@@ -41,6 +42,9 @@ export function handleError(error: unknown) {
     return fail("Dados inválidos", 422, fields);
   }
   if (error instanceof AuthError) {
+    return fail(error.message, error.status);
+  }
+  if (error instanceof ClientRemovedError) {
     return fail(error.message, error.status);
   }
   if (error instanceof Error && "code" in error && (error as any).code === "P2002") {

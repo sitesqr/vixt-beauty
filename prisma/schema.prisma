@@ -55,6 +55,7 @@ model User {
   auditLogs          AuditLog[]
   platformPayments   PlatformPayment[]
   sessions           Session[]
+  clientRemovals     ClientRemoval[]
 
   @@index([role])
   @@map("users")
@@ -149,6 +150,7 @@ model Company {
   stockConsumptions  StockConsumption[]
   whatsappConfig     WhatsAppConfig?
   whatsappConversations WhatsAppConversation[]
+  clientRemovals     ClientRemoval[]
 
   @@index([ownerId])
   @@index([status])
@@ -603,6 +605,22 @@ model StockConsumption {
   @@unique([appointmentId, productId])
   @@index([companyId, createdAt])
   @@map("stock_consumptions")
+}
+
+/// Cliente removido de um salão específico. Não desativa o User globalmente:
+/// a conta continua válida nos demais salões e para login.
+model ClientRemoval {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  companyId String   @map("company_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyId])
+  @@index([companyId])
+  @@map("client_removals")
 }
 
 // ============================================================

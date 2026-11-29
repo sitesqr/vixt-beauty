@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PageHeader, StatCard, EmptyState } from "@/components/dashboard/ui";
 import { formatDateTime, formatCurrency } from "@/lib/utils";
+import { removedCompanyIds } from "@/lib/client-access";
 
 export const dynamic = "force-dynamic";
 
@@ -12,19 +13,22 @@ export default async function ClientDashboard() {
   const session = await getSession();
   if (!session) redirect("/login");
 
+  const excluded = await removedCompanyIds(session.userId);
+  const notIn = excluded.size ? { notIn: [...excluded] } : {};
+
   const [upcoming, completed, shops, totalReviews] = await Promise.all([
     prisma.appointment.findMany({
-      where: { clientId: session.userId, status: { in: ["CONFIRMED", "PENDING", "RESCHEDULE_REQUESTED"] }, startAt: { gte: new Date() } },
+      where: { clientId: session.userId, companyId: notIn, status: { in: ["CONFIRMED", "PENDING", "RESCHEDULE_REQUESTED"] }, startAt: { gte: new Date() } },
       orderBy: { startAt: "asc" }, take: 5,
       include: { company: { select: { name: true, slug: true } } },
     }),
-    prisma.appointment.count({ where: { clientId: session.userId, status: "COMPLETED" } }),
+    prisma.appointment.count({ where: { clientId: session.userId, companyId: notIn, status: "COMPLETED" } }),
     prisma.company.findMany({
-      where: { status: { in: ["ACTIVE", "TRIAL"] } },
+      where: { id: notIn, status: { in: ["ACTIVE", "TRIAL"] } },
       select: { id: true, name: true, slug: true, city: true, state: true, description: true, _count: { select: { services: true, reviews: true } } },
       orderBy: { createdAt: "desc" }, take: 6,
     }),
-    prisma.review.count({ where: { clientId: session.userId } }),
+    prisma.review.count({ where: { clientId: session.userId, companyId: notIn } }),
   ]);
 
   return (

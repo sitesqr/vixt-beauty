@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { handleError, ok, fail } from "@/lib/api";
+import { assertClientNotRemoved } from "@/lib/client-access";
 
 /** Assinaturas do cliente (plano do salão) com créditos disponíveis. */
 export async function GET(req: NextRequest) {
@@ -9,6 +10,7 @@ export async function GET(req: NextRequest) {
     const session = await requireAuth();
     if (session.role !== "CLIENT") return fail("Apenas clientes", 403);
     const companyId = new URL(req.url).searchParams.get("companyId") || undefined;
+    if (companyId) await assertClientNotRemoved(session.userId, companyId);
 
     const subs = await prisma.clientSubscription.findMany({
       where: {

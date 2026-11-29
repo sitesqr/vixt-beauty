@@ -32,6 +32,8 @@ export default async function Page() {
     where: {
       role: "CLIENT",
       active: true,
+      // Clientes removidos deste salão não aparecem, mas continuam ativos globalmente.
+      clientRemovals: { none: { companyId } },
       // Apenas clientes vinculados a esta salão (isolamento de tenant).
       OR: [
         { clientAppointments: { some: { companyId } } },
