@@ -9,7 +9,9 @@ services:
     branch: master
     autoDeploy: true
     buildCommand: npm install && npm run build
-    startCommand: sh scripts/start.sh
+    # Recupera migrations falhas (P3009) ANTES do migrate deploy do start.sh.
+    # O resolve é idempotente e só atua em migrations sem finished_at/rolled_back_at.
+    startCommand: npx tsx scripts/resolve-failed-migrations.ts && sh scripts/start.sh
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
