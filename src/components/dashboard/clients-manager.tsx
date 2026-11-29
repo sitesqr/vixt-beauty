@@ -124,6 +124,62 @@ export function ClientsManager({ clients, plans }: { clients: ClientRow[]; plans
     }
   }
 
+  function billingForm() {
+    return (
+      <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
+        <div>
+          <p className="text-sm font-semibold text-amber-300">⚠️ Cadastre os dados de cobrança do salão</p>
+          <p className="mt-1 text-[11px] text-amber-200/70">
+            Faltam: {billing.missing.join(", ")}. O Asaas exige esses dados para emitir a cobrança.
+          </p>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label className="vixt-label">CPF/CNPJ do salão</label>
+            <input className="vixt-input" placeholder="000.000.000-00" value={billing.cpfCnpj}
+              onChange={(e) => updateBillingField("cpfCnpj", maskCpfCnpj(e.target.value))} disabled={savingBilling} />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="vixt-label">Endereço</label>
+            <input className="vixt-input" placeholder="Rua, avenida..." value={billing.address || ""}
+              onChange={(e) => updateBillingField("address", e.target.value)} disabled={savingBilling} />
+          </div>
+          <div>
+            <label className="vixt-label">Número</label>
+            <input className="vixt-input" placeholder="123" value={billing.addressNumber || ""}
+              onChange={(e) => updateBillingField("addressNumber", e.target.value)} disabled={savingBilling} />
+          </div>
+          <div>
+            <label className="vixt-label">CEP</label>
+            <input className="vixt-input" placeholder="00000-000" value={billing.zipCode || ""}
+              onChange={(e) => updateBillingField("zipCode", maskZipCode(e.target.value))} disabled={savingBilling} />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="vixt-label">Bairro</label>
+            <input className="vixt-input" value={billing.neighborhood || ""}
+              onChange={(e) => updateBillingField("neighborhood", e.target.value)} disabled={savingBilling} />
+          </div>
+          <div>
+            <label className="vixt-label">Cidade</label>
+            <input className="vixt-input" value={billing.city || ""}
+              onChange={(e) => updateBillingField("city", e.target.value)} disabled={savingBilling} />
+          </div>
+          <div>
+            <label className="vixt-label">Estado (UF)</label>
+            <input className="vixt-input" maxLength={2} placeholder="SP" value={billing.state || ""}
+              onChange={(e) => updateBillingField("state", e.target.value.toUpperCase())} disabled={savingBilling} />
+          </div>
+        </div>
+        <button onClick={saveBilling} disabled={savingBilling} className="vixt-btn-primary w-full !py-2 text-xs">
+          {savingBilling ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : <><Check className="h-3.5 w-3.5" /> Salvar dados de cobrança</>}
+        </button>
+        <p className="text-center text-[11px] text-slate-500">
+          Ou <a href="/dashboard/configuracoes" className="underline font-medium text-brand-300">preencha em Configurações</a>.
+        </p>
+      </div>
+    );
+  }
+
   async function assign() {
     if (!target || !selectedPlan) return;
     setBusy(true);
@@ -156,6 +212,7 @@ export function ClientsManager({ clients, plans }: { clients: ClientRow[]; plans
 
   async function showCharge(c: ClientRow) {
     setLoadingCharge(true);
+    await loadBilling();
     try {
       const res = await fetch(`/api/shop-plans/pending?clientId=${c.clientId}`);
       const json = await res.json();
@@ -182,6 +239,9 @@ export function ClientsManager({ clients, plans }: { clients: ClientRow[]; plans
       setPendingCharge({ ...json.data, planName: pendingCharge.planName, id: pendingCharge.id });
       toast("Nova cobrança gerada! Repasse ao cliente.");
     } catch (e: any) {
+      if (e.message?.includes("pagamentos online") || e.message?.includes("CPF/CNPJ")) {
+        await loadBilling();
+      }
       toast(e.message, "error");
     } finally {
       setRegenerating(false);
@@ -298,16 +358,20 @@ export function ClientsManager({ clients, plans }: { clients: ClientRow[]; plans
             )}
             {pendingCharge.invoiceUrl && <a href={pendingCharge.invoiceUrl} target="_blank" rel="noreferrer" className="vixt-btn-ghost w-full !py-2 text-xs"><ExternalLink className="h-3.5 w-3.5" /> Abrir link de pagamento</a>}
             {!pendingCharge.pixQrCode && !pendingCharge.invoiceUrl && (
-              <div className="rounded-xl bg-amber-500/10 p-3">
-                <p className="text-[11px] text-amber-300">Esta cobrança não tem QR Code/link válido. Gere um novo pagamento para repassar ao cliente. Se aparecer erro de CPF/CNPJ, número ou CEP, <a href="/dashboard/configuracoes" className="underline font-medium">complete o cadastro em Configurações</a>.</p>
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button onClick={() => regenerateCharge("PIX")} disabled={regenerating} className="vixt-btn-primary !py-2 text-xs">
+              <div className="space-y-3 rounded-xl bg-amber-500/10 p-3">
+                <p className="text-[11px] text-amber-300">Esta cobrança não tem QR Code/link válido. Gere um novo pagamento para repassar ao cliente.</p>
+                {!billing.ready && billingForm()}
+                <div className="grid grid-cols-2 gap-2">
+                  <button onClick={() => regenerateCharge("PIX")} disabled={regenerating || !billing.ready} className="vixt-btn-primary !py-2 text-xs">
                     {regenerating ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : <><QrCode className="h-3.5 w-3.5" /> Gerar PIX</>}
                   </button>
-                  <button onClick={() => regenerateCharge("CREDIT_CARD")} disabled={regenerating} className="vixt-btn-ghost !py-2 text-xs">
+                  <button onClick={() => regenerateCharge("CREDIT_CARD")} disabled={regenerating || !billing.ready} className="vixt-btn-ghost !py-2 text-xs">
                     <CreditCard className="h-3.5 w-3.5" /> Gerar Cartão
                   </button>
                 </div>
+                {!billing.ready && (
+                  <p className="text-center text-[11px] text-amber-300">Salve os dados acima para habilitar a geração.</p>
+                )}
               </div>
             )}
             {(pendingCharge.pixQrCode || pendingCharge.invoiceUrl) && (
@@ -337,59 +401,7 @@ export function ClientsManager({ clients, plans }: { clients: ClientRow[]; plans
             </div>
             <p className="text-sm text-slate-400">Cliente: <span className="font-medium text-white">{target.clientName}</span></p>
 
-            {!billing.ready && (
-              <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-                <div>
-                  <p className="text-sm font-semibold text-amber-300">⚠️ Cadastre os dados de cobrança do salão</p>
-                  <p className="mt-1 text-[11px] text-amber-200/70">
-                    Faltam: {billing.missing.join(", ")}. O Asaas exige esses dados para emitir a cobrança.
-                  </p>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <label className="vixt-label">CPF/CNPJ do salão</label>
-                    <input className="vixt-input" placeholder="000.000.000-00" value={billing.cpfCnpj}
-                      onChange={(e) => updateBillingField("cpfCnpj", maskCpfCnpj(e.target.value))} disabled={savingBilling} />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="vixt-label">Endereço</label>
-                    <input className="vixt-input" placeholder="Rua, avenida..." value={billing.address || ""}
-                      onChange={(e) => updateBillingField("address", e.target.value)} disabled={savingBilling} />
-                  </div>
-                  <div>
-                    <label className="vixt-label">Número</label>
-                    <input className="vixt-input" placeholder="123" value={billing.addressNumber || ""}
-                      onChange={(e) => updateBillingField("addressNumber", e.target.value)} disabled={savingBilling} />
-                  </div>
-                  <div>
-                    <label className="vixt-label">CEP</label>
-                    <input className="vixt-input" placeholder="00000-000" value={billing.zipCode || ""}
-                      onChange={(e) => updateBillingField("zipCode", maskZipCode(e.target.value))} disabled={savingBilling} />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="vixt-label">Bairro</label>
-                    <input className="vixt-input" value={billing.neighborhood || ""}
-                      onChange={(e) => updateBillingField("neighborhood", e.target.value)} disabled={savingBilling} />
-                  </div>
-                  <div>
-                    <label className="vixt-label">Cidade</label>
-                    <input className="vixt-input" value={billing.city || ""}
-                      onChange={(e) => updateBillingField("city", e.target.value)} disabled={savingBilling} />
-                  </div>
-                  <div>
-                    <label className="vixt-label">Estado (UF)</label>
-                    <input className="vixt-input" maxLength={2} placeholder="SP" value={billing.state || ""}
-                      onChange={(e) => updateBillingField("state", e.target.value.toUpperCase())} disabled={savingBilling} />
-                  </div>
-                </div>
-                <button onClick={saveBilling} disabled={savingBilling} className="vixt-btn-primary w-full !py-2 text-xs">
-                  {savingBilling ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : <><Check className="h-3.5 w-3.5" /> Salvar dados de cobrança</>}
-                </button>
-                <p className="text-center text-[11px] text-slate-500">
-                  Ou <a href="/dashboard/configuracoes" className="underline font-medium text-brand-300">preencha em Configurações</a>.
-                </p>
-              </div>
-            )}
+            {!billing.ready && billingForm()}
 
             {result ? (
               <div className="space-y-4">
