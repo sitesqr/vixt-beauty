@@ -22,14 +22,14 @@ BEGIN
         SELECT 1 FROM pg_constraint WHERE conname = 'client_removals_user_id_fkey'
     ) THEN
         ALTER TABLE "client_removals" ADD CONSTRAINT "client_removals_user_id_fkey"
-            FOREIGN KEY ("user_id") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+            FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
     END IF;
 
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint WHERE conname = 'client_removals_company_id_fkey'
     ) THEN
         ALTER TABLE "client_removals" ADD CONSTRAINT "client_removals_company_id_fkey"
-            FOREIGN KEY ("company_id") REFERENCES "Company"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+            FOREIGN KEY ("company_id") REFERENCES "companies"("id") ON DELETE CASCADE ON UPDATE CASCADE;
     END IF;
 END $$;
 
@@ -37,4 +37,4 @@ END $$;
 -- global (antes deste modelo, a rota fazia user.active=false). Agora a exclusão
 -- é por salão, então a conta volta a valer para login e para os demais salões.
 -- A única origem de User.active=false era essa rota, então é seguro reativar.
-UPDATE "User" SET "active" = true WHERE "role" = 'CLIENT' AND "active" = false;
+UPDATE "users" SET "active" = true WHERE "role" = 'CLIENT' AND "active" = false;
